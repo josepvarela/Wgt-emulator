@@ -67,7 +67,7 @@ button[aria-pressed="true"]{border-color:var(--ac);background:#1d3250}
     <select id="res" aria-label="Resolución"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option><option value="3840x2160">3840×2160</option></select>
     <button id="reload">Reiniciar</button>
     <button id="btnOv" aria-pressed="false">Control transparente</button>
-    <button id="btnPx" aria-pressed="false" title="Enruta Twitch y 7TV por /api/proxy para saltar CORS">Proxy CORS</button>
+    <button id="btnPx" aria-pressed="false" title="Enruta las peticiones externas por /api/proxy para saltar CORS y contenido mixto">Proxy CORS</button>
     <button id="btnFs">Pantalla completa</button>
   </span>
 </header>
@@ -151,7 +151,7 @@ function fixHtml(html,base){
 }
 var SHIM=function(MAPJ,BASE){
   var M=MAPJ,PX=window.__PROXY||'',HRE=/(^|\.)(twitch\.tv|ttvnw\.net|jtvnw\.net|twitchcdn\.net|7tv\.io|7tv\.app|betterttv\.net|frankerfacez\.com)$/;
-  function pxy(u){try{if(!PX)return u;var a=new URL(u,location.href);if(/^https?:$/.test(a.protocol)&&a.origin!==location.origin&&HRE.test(a.hostname))return PX+encodeURIComponent(a.href)}catch(e){}return u}
+  function pxy(u){try{if(!PX)return u;var a=new URL(u,location.href);if(/^https?:$/.test(a.protocol)&&a.origin!==location.origin)return PX+encodeURIComponent(a.href)}catch(e){}return u}
   function res(u){try{var a=document.createElement('a');a.href=u;var s=String(u);if(/^(https?:|data:|blob:)/i.test(s))return null;s=s.split('#')[0].split('?')[0];if(s[0]==='/')s=s.slice(1);var parts=(BASE+s).split('/'),o=[];parts.forEach(function(p){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)});return parent.__wgtGet?parent.__wgtGet(o.join('/')):null}catch(e){return null}}
   var of=window.fetch;window.fetch=function(u,o){var raw=String(u&&u.url||u),b=res(u&&u.url||u);
     return of.call(window,b||(u instanceof Request?new Request(pxy(u.url),u):pxy(raw)),o).then(function(r){if(!r.ok&&!/^data:|^blob:/.test(raw))rp('warn','HTTP '+r.status+' '+raw.slice(0,140));return r},function(e){rp('error','fetch falló: '+raw.slice(0,140)+' — '+e.message+' (¿CORS o bloqueado?)');throw e})};
@@ -171,7 +171,7 @@ var SHIM=function(MAPJ,BASE){
   window.addEventListener('unhandledrejection',function(e){parent.postMessage({wgt:1,k:'error',m:'Promise: '+(e.reason&&e.reason.message||e.reason)},'*')});
   var keys=['MediaPlay','MediaPause','MediaStop','MediaFastForward','MediaRewind','MediaPlayPause','ColorF0Red','ColorF1Green','ColorF2Yellow','ColorF3Blue','VolumeUp','VolumeDown','VolumeMute','ChannelUp','ChannelDown','Info','0','1','2','3','4','5','6','7','8','9'];
   var appId=window.__APPID||'app.id';
-  try{var D=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');Object.defineProperty(HTMLMediaElement.prototype,'src',{get:D.get,configurable:true,set:function(u){var el=this;if(/\.m3u8(\?|$)/i.test(u)&&parent.Hls&&parent.Hls.isSupported()&&!el.canPlayType('application/vnd.apple.mpegurl')){if(el.__h)el.__h.destroy();var h=el.__h=new parent.Hls({xhrSetup:function(x,u){x.open('GET',pxy(u),true)}});h.on(parent.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});h.loadSource(u);h.attachMedia(el)}else D.set.call(el,u)}})}catch(e){}
+  try{var D=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');Object.defineProperty(HTMLMediaElement.prototype,'src',{get:D.get,configurable:true,set:function(u){var el=this;if(/\.m3u8(\?|$)/i.test(u)&&parent.Hls&&parent.Hls.isSupported()&&!el.canPlayType('application/vnd.apple.mpegurl')){if(el.__h)el.__h.destroy();var h=el.__h=new parent.Hls({xhrSetup:function(x,u){x.open('GET',pxy(u),true)}});h.on(parent.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});h.loadSource(u);h.attachMedia(el)}else D.set.call(el,/^http:/i.test(u)?pxy(u):u)}})}catch(e){}
   window.tizen={
     application:{getCurrentApplication:function(){return{appInfo:{id:appId,name:appId,packageId:appId.split('.')[0]},exit:function(){parent.postMessage({wgt:1,k:'s',m:'tizen.application.exit()'},'*')},hide:function(){},getRequestedAppControl:function(){return{appControl:{operation:'',uri:null,data:[]}}}}},getAppInfo:function(){return{id:appId,name:appId}},launch:function(){},launchAppControl:function(){}},
     tvinputdevice:{registerKey:function(k){console.info('registerKey '+k)},registerKeyBatch:function(){},unregisterKey:function(){},getSupportedKeys:function(){return keys.map(function(n){return{name:n,code:0}})},getKey:function(n){return{name:n,code:0}}},
@@ -199,7 +199,7 @@ var SHIM=function(MAPJ,BASE){
       function pl(){var p=v.play();if(p&&p.catch)p.catch(function(){console.warn('Autoplay bloqueado: se reproduce sin sonido');v.muted=true;return v.play()})}
       return{
         open:function(u){bind();kill();url=String(u).split('|')[0];v.style.display='block';
-          if(/\.m3u8(\?|$)/i.test(url)&&P.Hls&&P.Hls.isSupported()&&!v.canPlayType('application/vnd.apple.mpegurl')){hls=new P.Hls({xhrSetup:function(x,u){x.open('GET',pxy(u),true)}});hls.on(P.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});hls.loadSource(url);hls.attachMedia(v)}else{v.src=url}
+          if(/\.m3u8(\?|$)/i.test(url)&&P.Hls&&P.Hls.isSupported()&&!v.canPlayType('application/vnd.apple.mpegurl')){hls=new P.Hls({xhrSetup:function(x,u){x.open('GET',pxy(u),true)}});hls.on(P.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});hls.loadSource(url);hls.attachMedia(v)}else{v.src=/^http:/i.test(url)?pxy(url):url}
           st='IDLE';console.info('avplay.open '+url)},
         prepare:function(){st='READY'},
         prepareAsync:function(ok,err){var done=false;function fin(){if(done)return;done=true;st='READY';ok&&ok()}
