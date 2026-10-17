@@ -35,6 +35,14 @@ npm run dev
 
 O con la CLI: `npx vercel --prod`.
 
+## APK de Android
+
+El workflow `.github/workflows/build-apk.yml` copia `public/index.html` de `main`, lo empaqueta con Capacitor (WebView, horizontal) y compila un APK de depuración.
+
+- Se ejecuta en cada push a `main` que toque `public/` o el workflow, o a mano desde Actions → Build APK → Run workflow.
+- El APK queda como artefacto del run y en la release `apk-latest`.
+- Instálalo permitiendo «orígenes desconocidos». Está firmado con la clave de depuración.
+
 ## Limitaciones
 
 - Recursos cargados dinámicamente por JS (p. ej. `img.src = "x.png"`) pueden no resolverse.
