@@ -53,12 +53,13 @@ button[aria-pressed="true"]{border-color:var(--ac);background:#1d3250}
 #fsbar:hover,#fsbar:focus-within{opacity:.95}
 #stage:fullscreen #fsbar,#stage.pfs #fsbar{display:flex}
 #fsbar button{background:rgba(20,22,28,.6);padding:6px 10px;font-size:13px}
+#msg{display:none;padding:8px 16px;font-size:13px;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
 <header>
   <h1>Emulador de apps WGT para Samsung TV</h1>
-  <label class="btn">Abrir .wgt<input id="file" type="file" accept=".wgt,.zip" hidden></label>
+  <label class="btn">Abrir .wgt<input id="file" type="file" hidden></label>
   <span class="tools">
     <select id="res" aria-label="Resolución"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option><option value="3840x2160">3840×2160</option></select>
     <button id="reload">Reiniciar</button>
@@ -66,6 +67,7 @@ button[aria-pressed="true"]{border-color:var(--ac);background:#1d3250}
     <button id="btnFs">Pantalla completa</button>
   </span>
 </header>
+<div id="msg" role="status" aria-live="polite"></div>
 <main>
   <section id="stage"><div id="tvbox">
     <div id="drop"><strong>Arrastra aquí tu archivo .wgt</strong><span>o usa «Abrir .wgt». Todo se ejecuta en tu navegador.</span></div>
@@ -120,17 +122,20 @@ function resolve(base,rel){
   return norm(d+rel);
 }
 var MIME={html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',svg:'image/svg+xml',webp:'image/webp',mp4:'video/mp4',mp3:'audio/mpeg',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',xml:'application/xml',txt:'text/plain'};
-function blobOf(path){var f=files[path];if(!f)return null;if(!f.url){f.url=URL.createObjectURL(new Blob([f.data],{type:MIME[path.split('.').pop().toLowerCase()]||'application/octet-stream'}));urls.push(f.url)}return f.url}
+function b64(u){var t='',i=0;for(;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)}
+function blobOf(path){var f=files[path];if(!f)return null;if(!f.url){var ext=path.split('.').pop().toLowerCase(),t=MIME[ext]||'application/octet-stream';if(f.data.length<4e6&&!/^(mp4|mp3|webm|ogg)$/.test(ext)){f.url='data:'+t+';base64,'+b64(f.data)}else{f.url=URL.createObjectURL(new Blob([f.data],{type:t}));urls.push(f.url)}}return f.url}
+window.__wgtGet=function(p){return blobOf(norm(p))};
 function fixCss(txt,base){return txt.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g,function(m,q,u){var r=resolve(base,u);var b=r&&blobOf(r);return b?'url("'+b+'")':m})}
 function fixHtml(html,base){
   var doc=new DOMParser().parseFromString(html,'text/html');
   doc.querySelectorAll('[src],[href]').forEach(function(el){
     ['src','href'].forEach(function(a){
       var v=el.getAttribute(a);if(!v||el.tagName==='A')return;
-      var r=resolve(base,v),b=r&&blobOf(r);if(!b)return;
+      var r=resolve(base,v);if(!r||!files[r])return;
+      if(el.tagName==='SCRIPT'&&a==='src'){el.removeAttribute('src');el.textContent=new TextDecoder().decode(files[r].data).replace(/<\/script/gi,'<\\/script');return}
       if(el.tagName==='LINK'&&/stylesheet/i.test(el.rel)){
         var s=doc.createElement('style');s.textContent=fixCss(new TextDecoder().decode(files[r].data),r);el.replaceWith(s);
-      }else el.setAttribute(a,b);
+      }else el.setAttribute(a,blobOf(r));
     });
   });
   doc.querySelectorAll('style').forEach(function(s){s.textContent=fixCss(s.textContent,base)});
@@ -139,7 +144,7 @@ function fixHtml(html,base){
 }
 var SHIM=function(MAPJ,BASE){
   var M=MAPJ;
-  function res(u){try{var a=document.createElement('a');a.href=u;var s=String(u);if(/^(https?:|data:|blob:)/i.test(s))return null;s=s.split('#')[0].split('?')[0];if(s[0]==='/')s=s.slice(1);var parts=(BASE+s).split('/'),o=[];parts.forEach(function(p){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)});return M[o.join('/')]||null}catch(e){return null}}
+  function res(u){try{var a=document.createElement('a');a.href=u;var s=String(u);if(/^(https?:|data:|blob:)/i.test(s))return null;s=s.split('#')[0].split('?')[0];if(s[0]==='/')s=s.slice(1);var parts=(BASE+s).split('/'),o=[];parts.forEach(function(p){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)});return parent.__wgtGet?parent.__wgtGet(o.join('/')):null}catch(e){return null}}
   var of=window.fetch;window.fetch=function(u,o){var b=res(u&&u.url||u);return of.call(window,b||u,o)};
   var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var a=[].slice.call(arguments);var b=res(u);if(b)a[1]=b;return ox.apply(this,a)};
   ['log','warn','error','info'].forEach(function(k){var o=console[k];console[k]=function(){try{parent.postMessage({wgt:1,k:k,m:[].map.call(arguments,function(x){try{return typeof x==='object'?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(' ')},'*')}catch(e){}return o.apply(console,arguments)}});
@@ -167,9 +172,10 @@ var SHIM=function(MAPJ,BASE){
 function load(){
   if(!cfg)return;
   urls.forEach(function(u){URL.revokeObjectURL(u)});urls=[];Object.keys(files).forEach(function(k){delete files[k].url});
+  if(cfg.remote){document.body.classList.add('loaded');tv.removeAttribute('srcdoc');tv.src=cfg.remote;tv.style.display='block';$('drop').style.display='none';fit();log('App remota: '+cfg.remote,'w');return}
   var entry=cfg.content,html=new TextDecoder().decode(files[entry].data);
   var doc=fixHtml(html,entry);
-  var map={};Object.keys(files).forEach(function(k){map[k]=blobOf(k)});
+  var map={};
   var base=entry.indexOf('/')>=0?entry.slice(0,entry.lastIndexOf('/')+1):'';
   var s=doc.createElement('script');
   s.textContent='window.__APPID='+JSON.stringify(cfg.id)+';('+SHIM.toString()+')('+JSON.stringify(map)+','+JSON.stringify(base)+');';
@@ -181,25 +187,32 @@ function load(){
   log('App iniciada: '+cfg.name,'s');
 }
 function esc(s){var d=document.createElement('span');d.textContent=s==null?'':s;return d.innerHTML}
+var msgEl=$('msg');
+function status(t,e){msgEl.textContent=t;msgEl.style.color=e?'var(--er)':'var(--mut)';msgEl.style.display=t?'block':'none'}
+function ensureZip(){return new Promise(function(ok,no){if(window.JSZip)return ok();var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';sc.onload=ok;sc.onerror=function(){no(new Error('No se pudo cargar la librería JSZip. Revisa tu conexión o el bloqueador de contenido.'))};document.head.appendChild(sc)})}
 async function openWgt(file){
   try{
+    status('Leyendo '+file.name+'…');
+    await ensureZip();
     var zip=await JSZip.loadAsync(file);files={};
-    var names=Object.keys(zip.files).filter(function(n){return!zip.files[n].dir});
-    for(var i=0;i<names.length;i++){files[norm(names[i])]={data:await zip.files[names[i]].async('uint8array')}}
-    if(!files['config.xml'])throw new Error('El paquete no contiene config.xml');
-    var x=new DOMParser().parseFromString(new TextDecoder().decode(files['config.xml']),'application/xml');
+    var names=Object.keys(zip.files).filter(function(n){return!zip.files[n].dir&&!/^__MACOSX\//.test(n)});
+    var cp=names.filter(function(n){return/(^|\/)config\.xml$/i.test(n)}).sort(function(a,b){return a.length-b.length})[0];
+    if(!cp)throw new Error('El paquete no contiene config.xml. ¿Es un .wgt de Tizen?');
+    var pre=cp.slice(0,cp.length-10);
+    for(var i=0;i<names.length;i++){if(names[i].indexOf(pre)!==0)continue;files[norm(names[i].slice(pre.length))]={data:await zip.files[names[i]].async('uint8array')}}
+    var x=new DOMParser().parseFromString(new TextDecoder().decode(files['config.xml'].data),'application/xml');
     var q=function(t){return x.getElementsByTagNameNS('*',t)[0]||x.getElementsByTagName(t)[0]};
-    var app=q('application'),c=q('content'),n=q('name'),ic=q('icon');
-    var entry=c&&c.getAttribute('src')||'index.html';entry=norm(entry);
-    if(!files[entry])throw new Error('No existe el archivo de entrada: '+entry);
+    var app=q('application'),c=q('content'),n=q('name');
+    var raw=c&&c.getAttribute('src')||'index.html',remote=/^https?:\/\//i.test(raw)?raw:null,entry=remote?'':norm(raw);
+    if(!remote&&!files[entry])throw new Error('No existe el archivo de entrada: '+entry);
     var id=app&&(app.getAttribute('id')||app.getAttribute('tizen:id'))||(x.documentElement.getAttribute('id')||'app.id');
-    cfg={id:id,name:n&&n.textContent||file.name,content:entry,version:x.documentElement.getAttribute('version')||'—',count:names.length};
-    $('info').innerHTML='<b>'+esc(cfg.name)+'</b><br>ID: '+esc(cfg.id)+'<br>Versión: '+esc(cfg.version)+'<br>Entrada: '+esc(entry)+'<br>Archivos: '+cfg.count;
+    cfg={id:id,name:n&&n.textContent||file.name,content:entry,remote:remote,version:x.documentElement.getAttribute('version')||'—',count:Object.keys(files).length};
+    $('info').innerHTML='<b>'+esc(cfg.name)+'</b><br>ID: '+esc(cfg.id)+'<br>Versión: '+esc(cfg.version)+'<br>Entrada: '+esc(remote||entry)+'<br>Archivos: '+cfg.count;
     logEl.innerHTML='';log('Paquete leído: '+file.name);
-    load();
-  }catch(e){log('Error: '+e.message,'e')}
+    load();status('');
+  }catch(e){status('No se pudo abrir el archivo: '+e.message,true);log('Error: '+e.message,'e')}
 }
-$('file').onchange=function(){if(this.files[0])openWgt(this.files[0]);this.value=''};
+var fi=$('file');fi.onchange=function(){var f=fi.files[0];if(f)openWgt(f).then(function(){fi.value=''})};
 $('reload').onclick=load;
 var dz=$('drop');
 ['dragover','dragenter'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault();dz.classList.add('over')})});
