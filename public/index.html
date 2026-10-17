@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Emulador WGT · Samsung TV</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#14161c;--panel:#1d2029;--line:#2c303c;--tx:#e8eaf0;--mut:#8b91a3;--ac:#4aa3ff;--ok:#4cd08a;--er:#ff6b6b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+body{min-height:100vh}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0;font-weight:600;margin-right:auto}
+button,select,label.btn{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+button:hover,label.btn:hover{border-color:var(--ac)}
+button:focus-visible,select:focus-visible,label.btn:focus-within{outline:2px solid var(--ac);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+#stage{background:#000;border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;justify-content:center;overflow:hidden}
+#tvbox{position:relative;width:100%;aspect-ratio:16/9;background:#05060a;overflow:hidden}
+#drop{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--mut);padding:20px;border:2px dashed var(--line)}
+#drop.over{border-color:var(--ac);color:var(--tx)}
+#tv{position:absolute;left:0;top:0;border:0;background:#000;transform-origin:0 0;display:none}
+aside{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card h2{font-size:14px;margin:0 0 8px;font-weight:600}
+#remote{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#remote button{padding:10px 4px;font-size:13px}
+#remote .r{border-color:#a33}#remote .g{border-color:#3a3}#remote .y{border-color:#aa3}#remote .b{border-color:#37c}
+#info{font-size:13px;color:var(--mut);word-break:break-word}
+#info b{color:var(--tx);font-weight:600}
+#log{height:180px;overflow:auto;font:12px/1.4 Consolas,monospace;background:#0d0f14;border-radius:6px;padding:8px}
+#log div{white-space:pre-wrap;word-break:break-word}
+.e{color:var(--er)}.w{color:#f0c060}.s{color:var(--ok)}
+body:not(.loaded) aside,body:not(.loaded) .tools{display:none}
+body:not(.loaded) main{grid-template-columns:1fr}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+button[aria-pressed="true"]{border-color:var(--ac);background:#1d3250}
+#stage:fullscreen,#stage.pfs{padding:0;border:0;border-radius:0;align-items:center;background:#000}
+#stage.pfs{position:fixed;inset:0;z-index:50}
+#stage:fullscreen #tvbox,#stage.pfs #tvbox{width:min(100vw,calc(100vh*16/9))}
+#ov{position:absolute;left:0;right:0;bottom:0;display:none;justify-content:space-between;align-items:flex-end;padding:12px;z-index:5;pointer-events:none;opacity:.4}
+#ov.on{display:flex}
+#ov:hover,#ov:focus-within{opacity:.9}
+#ov .grp{display:grid;gap:6px;pointer-events:auto}
+#ov .pad{grid-template-columns:repeat(3,52px)}
+#ov .side{grid-template-columns:repeat(3,52px)}
+#ov button{width:52px;height:52px;padding:0;border-radius:50%;background:rgba(20,22,28,.55);border-color:rgba(255,255,255,.35);backdrop-filter:blur(3px);touch-action:manipulation}
+#ov .ph{width:52px;height:52px}
+#ov .r{border-color:#e55}#ov .g{border-color:#4c4}#ov .y{border-color:#dd4}#ov .b{border-color:#48e}
+#fsbar{position:absolute;top:10px;right:10px;display:none;gap:6px;z-index:6;opacity:.35}
+#fsbar:hover,#fsbar:focus-within{opacity:.95}
+#stage:fullscreen #fsbar,#stage.pfs #fsbar{display:flex}
+#fsbar button{background:rgba(20,22,28,.6);padding:6px 10px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Emulador de apps WGT para Samsung TV</h1>
+  <label class="btn">Abrir .wgt<input id="file" type="file" accept=".wgt,.zip" hidden></label>
+  <span class="tools">
+    <select id="res" aria-label="Resolución"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option><option value="3840x2160">3840×2160</option></select>
+    <button id="reload">Reiniciar</button>
+    <button id="btnOv" aria-pressed="false">Control transparente</button>
+    <button id="btnFs">Pantalla completa</button>
+  </span>
+</header>
+<main>
+  <section id="stage"><div id="tvbox">
+    <div id="drop"><strong>Arrastra aquí tu archivo .wgt</strong><span>o usa «Abrir .wgt». Todo se ejecuta en tu navegador.</span></div>
+    <iframe id="tv" title="Pantalla TV" sandbox="allow-scripts allow-same-origin"></iframe>
+    <div id="ov"><div class="grp pad" id="ovpad"></div><div class="grp side" id="ovside"></div></div>
+    <div id="fsbar"><button id="fsOv" aria-pressed="false">Control</button><button id="fsExit">Salir</button></div>
+  </div></section>
+  <aside>
+    <div class="card"><h2>Mando</h2>
+      <div id="remote"></div>
+      <div style="font-size:12px;color:var(--mut);margin-top:8px">Teclado: flechas, Enter, Esc/Retroceso = Atrás, 0–9, F1–F4 = colores.</div>
+    </div>
+    <div class="card"><h2>Aplicación</h2><div id="info">Sin app cargada.</div></div>
+    <div class="card"><h2>Consola</h2><div id="log"></div></div>
+  </aside>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var tv=$('tv'),box=$('tvbox'),logEl=$('log'),files={},cfg=null,urls=[];
+var KEYS=[['▲',38],['Rojo',403,'r'],['Verde',404,'g'],['◀',37],['OK',13],['▶',39],['Amarillo',405,'y'],['▼',40],['Azul',406,'b'],['Atrás',10009],['Salir',10182],['Info',457],['⏪',412],['⏯',10252],['⏩',417],['Vol+',447],['Silencio',449],['Vol−',448],['CH+',427],['Stop',413],['CH−',428]];
+var rem=$('remote');
+KEYS.forEach(function(k){var b=document.createElement('button');b.textContent=k[0];if(k[2])b.className=k[2];b.onclick=function(){sendKey(k[1],k[0])};rem.appendChild(b)});
+function log(t,c){var d=document.createElement('div');if(c)d.className=c;d.textContent=t;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight}
+function sendKey(code,name){
+  var w=tv.contentWindow;if(!w){return}
+  ['keydown','keyup'].forEach(function(t){
+    var e=new w.KeyboardEvent(t,{bubbles:true,cancelable:true,keyCode:code,which:code});
+    try{Object.defineProperty(e,'keyCode',{get:function(){return code}});Object.defineProperty(e,'which',{get:function(){return code}})}catch(x){}
+    (w.document.activeElement||w.document).dispatchEvent(e);
+    if(w.document.activeElement!==w.document.body)w.document.dispatchEvent(new w.KeyboardEvent(t,{bubbles:true,keyCode:code,which:code}));
+  });
+}
+var MAP={ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,Enter:13,Escape:10009,Backspace:10009,F1:403,F2:404,F3:405,F4:406,' ':10252,MediaPlayPause:10252,PageUp:427,PageDown:428};
+document.addEventListener('keydown',function(ev){
+  if(!cfg||/INPUT|SELECT/.test(ev.target.tagName))return;
+  var c=MAP[ev.key];if(!c&&/^[0-9]$/.test(ev.key))c=48+Number(ev.key);
+  if(c){ev.preventDefault();sendKey(c)}
+});
+function fit(){
+  var p=$('res').value.split('x'),W=+p[0],H=+p[1];
+  tv.style.width=W+'px';tv.style.height=H+'px';
+  tv.style.transform='scale('+(box.clientWidth/W)+')';
+}
+window.addEventListener('resize',fit);$('res').onchange=fit;
+function norm(p){var o=[];p.replace(/\\/g,'/').split('/').forEach(function(s){if(s==='..')o.pop();else if(s&&s!=='.')o.push(s)});return o.join('/')}
+function resolve(base,rel){
+  if(/^(https?:|data:|blob:|\/\/)/i.test(rel))return null;
+  rel=rel.split('#')[0].split('?')[0];
+  if(rel.charAt(0)==='/')return norm(rel);
+  var d=base.indexOf('/')>=0?base.slice(0,base.lastIndexOf('/')+1):'';
+  return norm(d+rel);
+}
+var MIME={html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',svg:'image/svg+xml',webp:'image/webp',mp4:'video/mp4',mp3:'audio/mpeg',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',xml:'application/xml',txt:'text/plain'};
+function blobOf(path){var f=files[path];if(!f)return null;if(!f.url){f.url=URL.createObjectURL(new Blob([f.data],{type:MIME[path.split('.').pop().toLowerCase()]||'application/octet-stream'}));urls.push(f.url)}return f.url}
+function fixCss(txt,base){return txt.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g,function(m,q,u){var r=resolve(base,u);var b=r&&blobOf(r);return b?'url("'+b+'")':m})}
+function fixHtml(html,base){
+  var doc=new DOMParser().parseFromString(html,'text/html');
+  doc.querySelectorAll('[src],[href]').forEach(function(el){
+    ['src','href'].forEach(function(a){
+      var v=el.getAttribute(a);if(!v||el.tagName==='A')return;
+      var r=resolve(base,v),b=r&&blobOf(r);if(!b)return;
+      if(el.tagName==='LINK'&&/stylesheet/i.test(el.rel)){
+        var s=doc.createElement('style');s.textContent=fixCss(new TextDecoder().decode(files[r].data),r);el.replaceWith(s);
+      }else el.setAttribute(a,b);
+    });
+  });
+  doc.querySelectorAll('style').forEach(function(s){s.textContent=fixCss(s.textContent,base)});
+  doc.querySelectorAll('[style]').forEach(function(e){e.setAttribute('style',fixCss(e.getAttribute('style'),base))});
+  return doc;
+}
+var SHIM=function(MAPJ,BASE){
+  var M=MAPJ;
+  function res(u){try{var a=document.createElement('a');a.href=u;var s=String(u);if(/^(https?:|data:|blob:)/i.test(s))return null;s=s.split('#')[0].split('?')[0];if(s[0]==='/')s=s.slice(1);var parts=(BASE+s).split('/'),o=[];parts.forEach(function(p){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)});return M[o.join('/')]||null}catch(e){return null}}
+  var of=window.fetch;window.fetch=function(u,o){var b=res(u&&u.url||u);return of.call(window,b||u,o)};
+  var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var a=[].slice.call(arguments);var b=res(u);if(b)a[1]=b;return ox.apply(this,a)};
+  ['log','warn','error','info'].forEach(function(k){var o=console[k];console[k]=function(){try{parent.postMessage({wgt:1,k:k,m:[].map.call(arguments,function(x){try{return typeof x==='object'?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(' ')},'*')}catch(e){}return o.apply(console,arguments)}});
+  window.addEventListener('error',function(e){parent.postMessage({wgt:1,k:'error',m:e.message+' ('+(e.filename||'').split('/').pop()+':'+e.lineno+')'},'*')});
+  window.addEventListener('unhandledrejection',function(e){parent.postMessage({wgt:1,k:'error',m:'Promise: '+(e.reason&&e.reason.message||e.reason)},'*')});
+  var keys=['MediaPlay','MediaPause','MediaStop','MediaFastForward','MediaRewind','MediaPlayPause','ColorF0Red','ColorF1Green','ColorF2Yellow','ColorF3Blue','VolumeUp','VolumeDown','VolumeMute','ChannelUp','ChannelDown','Info','0','1','2','3','4','5','6','7','8','9'];
+  var appId=window.__APPID||'app.id';
+  window.tizen={
+    application:{getCurrentApplication:function(){return{appInfo:{id:appId,name:appId,packageId:appId.split('.')[0]},exit:function(){parent.postMessage({wgt:1,k:'s',m:'tizen.application.exit()'},'*')},hide:function(){},getRequestedAppControl:function(){return{appControl:{operation:'',uri:null,data:[]}}}}},getAppInfo:function(){return{id:appId,name:appId}},launch:function(){},launchAppControl:function(){}},
+    tvinputdevice:{registerKey:function(k){console.info('registerKey '+k)},registerKeyBatch:function(){},unregisterKey:function(){},getSupportedKeys:function(){return keys.map(function(n){return{name:n,code:0}})},getKey:function(n){return{name:n,code:0}}},
+    systeminfo:{getCapability:function(k){return k==='http://tizen.org/feature/screen.width'?1920:k==='http://tizen.org/feature/screen.height'?1080:true},getPropertyValue:function(p,ok){setTimeout(function(){ok&&ok({})},0)},addPropertyValueChangeListener:function(){return 1},removePropertyValueChangeListener:function(){}},
+    filesystem:{resolve:function(l,ok,er){er&&er({name:'NotSupported'})}},
+    power:{request:function(){},release:function(){}},
+    ppm:{checkPermission:function(){return'PPM_ALLOW'},requestPermission:function(p,ok){ok&&ok('PPM_ALLOW')}}
+  };
+  window.webapis={
+    productinfo:{getRealModel:function(){return'EMU-TV'},getModel:function(){return'EMU'},getFirmware:function(){return'T-EMU 1.0'},getVersion:function(){return'6.5'},isUdPanelSupported:function(){return window.screen.width>1920},getSmartHubVersion:function(){return'1.0'}},
+    network:{isConnectedToGateway:function(){return navigator.onLine},getActiveConnectionType:function(){return 1},getIp:function(){return'127.0.0.1'},getMac:function(){return'00:00:00:00:00:00'},addNetworkStateChangeListener:function(){return 1},removeNetworkStateChangeListener:function(){}},
+    appcommon:{setScreenSaver:function(){}},
+    tvinfo:{getVersion:function(){return'1.0'}},
+    avplay:(function(){var v=null,st='NONE',u='',l={};function el(){if(!v){v=document.createElement('video');v.style.cssText='position:fixed;inset:0;width:100%;height:100%;background:#000;z-index:-1';document.body.appendChild(v)}return v}
+      return{open:function(x){u=x;el().src=x;st='IDLE'},close:function(){if(v){v.remove();v=null}st='NONE'},prepare:function(){st='READY'},prepareAsync:function(ok){st='READY';setTimeout(function(){ok&&ok()},0)},play:function(){el().play();st='PLAYING'},pause:function(){el().pause();st='PAUSED'},stop:function(){el().pause();st='IDLE'},jumpForward:function(ms){el().currentTime+=ms/1000},jumpBackward:function(ms){el().currentTime-=ms/1000},seekTo:function(ms){el().currentTime=ms/1000},getState:function(){return st},getDuration:function(){return(v&&v.duration||0)*1000},getCurrentTime:function(){return(v&&v.currentTime||0)*1000},setDisplayRect:function(){},setDisplayMethod:function(){},setListener:function(x){l=x},setStreamingProperty:function(){},getTotalTrackInfo:function(){return[]},setSilentSubtitle:function(){},suspend:function(){},restore:function(){}}})()
+  };
+};
+function load(){
+  if(!cfg)return;
+  urls.forEach(function(u){URL.revokeObjectURL(u)});urls=[];Object.keys(files).forEach(function(k){delete files[k].url});
+  var entry=cfg.content,html=new TextDecoder().decode(files[entry].data);
+  var doc=fixHtml(html,entry);
+  var map={};Object.keys(files).forEach(function(k){map[k]=blobOf(k)});
+  var base=entry.indexOf('/')>=0?entry.slice(0,entry.lastIndexOf('/')+1):'';
+  var s=doc.createElement('script');
+  s.textContent='window.__APPID='+JSON.stringify(cfg.id)+';('+SHIM.toString()+')('+JSON.stringify(map)+','+JSON.stringify(base)+');';
+  doc.head.insertBefore(s,doc.head.firstChild);
+  var st=doc.createElement('style');st.textContent='html,body{margin:0;overflow:hidden}';doc.head.appendChild(st);
+  tv.srcdoc='<!DOCTYPE html>'+doc.documentElement.outerHTML;
+  document.body.classList.add('loaded');tv.style.display='block';$('drop').style.display='none';fit();
+  tv.onload=function(){try{tv.contentWindow.focus()}catch(e){}};
+  log('App iniciada: '+cfg.name,'s');
+}
+function esc(s){var d=document.createElement('span');d.textContent=s==null?'':s;return d.innerHTML}
+async function openWgt(file){
+  try{
+    var zip=await JSZip.loadAsync(file);files={};
+    var names=Object.keys(zip.files).filter(function(n){return!zip.files[n].dir});
+    for(var i=0;i<names.length;i++){files[norm(names[i])]={data:await zip.files[names[i]].async('uint8array')}}
+    if(!files['config.xml'])throw new Error('El paquete no contiene config.xml');
+    var x=new DOMParser().parseFromString(new TextDecoder().decode(files['config.xml']),'application/xml');
+    var q=function(t){return x.getElementsByTagNameNS('*',t)[0]||x.getElementsByTagName(t)[0]};
+    var app=q('application'),c=q('content'),n=q('name'),ic=q('icon');
+    var entry=c&&c.getAttribute('src')||'index.html';entry=norm(entry);
+    if(!files[entry])throw new Error('No existe el archivo de entrada: '+entry);
+    var id=app&&(app.getAttribute('id')||app.getAttribute('tizen:id'))||(x.documentElement.getAttribute('id')||'app.id');
+    cfg={id:id,name:n&&n.textContent||file.name,content:entry,version:x.documentElement.getAttribute('version')||'—',count:names.length};
+    $('info').innerHTML='<b>'+esc(cfg.name)+'</b><br>ID: '+esc(cfg.id)+'<br>Versión: '+esc(cfg.version)+'<br>Entrada: '+esc(entry)+'<br>Archivos: '+cfg.count;
+    logEl.innerHTML='';log('Paquete leído: '+file.name);
+    load();
+  }catch(e){log('Error: '+e.message,'e')}
+}
+$('file').onchange=function(){if(this.files[0])openWgt(this.files[0]);this.value=''};
+$('reload').onclick=load;
+var dz=$('drop');
+['dragover','dragenter'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault();dz.classList.add('over')})});
+['dragleave','drop'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault();dz.classList.remove('over')})});
+document.addEventListener('drop',function(e){var f=e.dataTransfer&&e.dataTransfer.files[0];if(f)openWgt(f)});
+window.addEventListener('message',function(e){var d=e.data;if(!d||!d.wgt)return;log('['+d.k+'] '+d.m,d.k==='error'?'e':d.k==='warn'?'w':d.k==='s'?'s':'')});
+
+function mk(host,label,code,cls){var b=document.createElement('button');b.type='button';b.textContent=label;if(cls)b.className=cls;b.setAttribute('aria-label',label);b.addEventListener('mousedown',function(e){e.preventDefault()});b.onclick=function(){sendKey(code)};host.appendChild(b)}
+function ph(host){var d=document.createElement('span');d.className='ph';host.appendChild(d)}
+var P=$('ovpad'),S=$('ovside');
+ph(P);mk(P,'▲',38);ph(P);mk(P,'◀',37);mk(P,'OK',13);mk(P,'▶',39);ph(P);mk(P,'▼',40);ph(P);
+mk(S,'Atrás',10009);mk(S,'⏯',10252);mk(S,'Info',457);
+mk(S,'R',403,'r');mk(S,'V',404,'g');mk(S,'A',405,'y');
+mk(S,'Az',406,'b');mk(S,'CH+',427);mk(S,'CH−',428);
+function setOv(on){$('ov').classList.toggle('on',on);$('btnOv').setAttribute('aria-pressed',on);$('fsOv').setAttribute('aria-pressed',on)}
+function toggleOv(){setOv(!$('ov').classList.contains('on'))}
+$('btnOv').onclick=toggleOv;$('fsOv').onclick=toggleOv;
+var st=$('stage'),root=document.documentElement;
+function isFs(){return document.fullscreenElement===st||document.webkitFullscreenElement===st||st.classList.contains('pfs')}
+async function enterFs(){
+  var rq=st.requestFullscreen||st.webkitRequestFullscreen;
+  if(rq){try{await rq.call(st);try{await screen.orientation.lock('landscape')}catch(e){}}catch(e){st.classList.add('pfs')}}
+  else st.classList.add('pfs');
+  setTimeout(fit,100);
+}
+function exitFs(){
+  st.classList.remove('pfs');
+  var ex=document.exitFullscreen||document.webkitExitFullscreen;
+  if(ex&&(document.fullscreenElement||document.webkitFullscreenElement))ex.call(document);
+  try{screen.orientation.unlock()}catch(e){}
+  setTimeout(fit,100);
+}
+$('btnFs').onclick=function(){isFs()?exitFs():enterFs()};
+$('fsExit').onclick=exitFs;
+['fullscreenchange','webkitfullscreenchange'].forEach(function(t){document.addEventListener(t,function(){if(!document.fullscreenElement&&!document.webkitFullscreenElement){try{screen.orientation.unlock()}catch(e){}}setTimeout(fit,50)})});
+window.addEventListener('orientationchange',function(){setTimeout(fit,200)});
+fit();
+})();
+</script>
+</body>
+</html>
