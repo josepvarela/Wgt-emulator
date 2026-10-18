@@ -199,24 +199,26 @@ var SHIM=function(MAPJ,BASE){
         v.addEventListener('error',function(){console.error('avplay: error al reproducir '+url);ev('onerror',['PLAYER_ERROR_CONNECTION_FAILED'])});
         v.addEventListener('timeupdate',function(){ev('oncurrentplaytime',[Math.floor(v.currentTime*1000)])});}
       function kill(){if(hls){hls.destroy();hls=null}}
+      var rectSet=false;
+      function place(x,y,w,h){x=+x;y=+y;w=+w;h=+h;if(![x,y,w,h].every(isFinite)||w<=0||h<=0){console.warn('avplay: rectángulo no válido '+[x,y,w,h]);return}var f=P.document.getElementById('tv'),W=f.offsetWidth||1920,H=f.offsetHeight||1080;v.style.left=(x/W*100)+'%';v.style.top=(y/H*100)+'%';v.style.width=(w/W*100)+'%';v.style.height=(h/H*100)+'%'}
+      function fitObj(){if(rectSet)return;var o=document.querySelector('object[type*="avplayer"]');if(o){var r=o.getBoundingClientRect();place(r.left,r.top,r.width,r.height)}}
       function pl(){var p=v.play();if(p&&p.catch)p.catch(function(){console.warn('Autoplay bloqueado: se reproduce sin sonido');v.muted=true;return v.play()})}
       return{
         open:function(u){bind();kill();url=String(u).split('|')[0];v.style.display='block';
           if(/\.m3u8(\?|$)/i.test(url)&&P.Hls&&P.Hls.isSupported()&&(PX||!v.canPlayType('application/vnd.apple.mpegurl'))){hls=new P.Hls({xhrSetup:function(x,u){x.open('GET',pxy(u),true)}});hls.on(P.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});hls.loadSource(url);hls.attachMedia(v)}else{v.src=/^http:/i.test(url)?pxy(url):url}
-          st='IDLE';console.info('avplay.open '+url)},
+          st='IDLE';console.info('avplay.open '+url);fitObj()},
         prepare:function(){st='READY'},
         prepareAsync:function(ok,err){var done=false;function fin(){if(done)return;done=true;st='READY';ok&&ok()}
           v.addEventListener('loadedmetadata',fin,{once:true});if(hls)hls.on(P.Hls.Events.MANIFEST_PARSED,fin);
           setTimeout(function(){if(!done){done=true;err&&err({name:'TimeoutError'})}},20000)},
-        play:function(){pl();st='PLAYING'},pause:function(){v.pause();st='PAUSED'},
+        play:function(){fitObj();pl();st='PLAYING'},pause:function(){v.pause();st='PAUSED'},
         stop:function(){v.pause();try{v.currentTime=0}catch(e){}st='IDLE'},
         close:function(){kill();v.pause();v.removeAttribute('src');v.load();v.style.display='none';st='NONE'},
         jumpForward:function(ms,ok){v.currentTime+=ms/1000;ok&&setTimeout(ok,0)},jumpBackward:function(ms,ok){v.currentTime-=ms/1000;ok&&setTimeout(ok,0)},
         seekTo:function(ms,ok){v.currentTime=ms/1000;ok&&setTimeout(ok,0)},
         getState:function(){return st},getDuration:function(){return isFinite(v.duration)?v.duration*1000:0},getCurrentTime:function(){return v.currentTime*1000},
-        setDisplayRect:function(x,y,w,h){var f=P.document.getElementById('tv'),W=f.offsetWidth||1920,H=f.offsetHeight||1080;
-          v.style.left=(x/W*100)+'%';v.style.top=(y/H*100)+'%';v.style.width=(w/W*100)+'%';v.style.height=(h/H*100)+'%'},
-        setDisplayMethod:function(m){v.style.objectFit=m==='PLAYER_DISPLAY_MODE_FULL_SCREEN'?'fill':'contain'},
+        setDisplayRect:function(x,y,w,h){rectSet=true;console.info('avplay.setDisplayRect '+[x,y,w,h].join(','));place(x,y,w,h)},
+        setDisplayMethod:function(m){console.info('avplay.setDisplayMethod '+m);v.style.objectFit=m==='PLAYER_DISPLAY_MODE_FULL_SCREEN'?'fill':'contain'},
         setSpeed:function(r){v.playbackRate=r},setListener:function(x){l=x||{}},setStreamingProperty:function(){},getTotalTrackInfo:function(){return[]},setSelectTrack:function(){},setSilentSubtitle:function(){},suspend:function(){},restore:function(){}}})()
   };
 };
