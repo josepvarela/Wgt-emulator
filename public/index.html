@@ -69,6 +69,7 @@ button[aria-pressed="true"]{border-color:var(--ac);background:#1d3250}
   <span class="tools">
     <select id="res" aria-label="Resolución"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option><option value="3840x2160">3840×2160</option></select>
     <button id="reload">Reiniciar</button>
+    <button id="btnClose">Cerrar WGT</button>
     <button id="btnOv" aria-pressed="false">Control transparente</button>
     <button id="btnPx" aria-pressed="false" title="Enruta las peticiones externas por /api/proxy para saltar CORS y contenido mixto">Proxy CORS</button>
     <button id="btnIn" aria-pressed="false" title="Haz clic en la TV para ver qué elemento hay debajo">Inspeccionar</button>
@@ -82,7 +83,7 @@ button[aria-pressed="true"]{border-color:var(--ac);background:#1d3250}
     <video id="avvid" playsinline style="display:none"></video>
     <iframe id="tv" title="Pantalla TV" sandbox="allow-scripts allow-same-origin"></iframe>
     <div id="ov"><div class="grp pad" id="ovpad"></div><div class="grp side" id="ovside"></div></div>
-    <div id="fsbar"><button id="fsOv" aria-pressed="false">Control</button><button id="fsExit">Salir</button></div>
+    <div id="fsbar"><button id="fsOv" aria-pressed="false">Control</button><button id="fsClose">Cerrar WGT</button><button id="fsExit">Salir</button></div>
   </div></section>
   <aside>
     <div class="card"><h2>Mando</h2>
@@ -249,6 +250,19 @@ function esc(s){var d=document.createElement('span');d.textContent=s==null?'':s;
 var px=false;try{px=localStorage.getItem('wgt-px')==='1'}catch(e){}
 $('btnPx').setAttribute('aria-pressed',px);
 $('btnPx').onclick=function(){px=!px;try{localStorage.setItem('wgt-px',px?'1':'0')}catch(e){}this.setAttribute('aria-pressed',px);log('Proxy CORS '+(px?'activado':'desactivado'),'w');load()};
+function closeWgt(){
+  try{var w=tv.contentWindow;if(w&&w.webapis&&w.webapis.avplay)w.webapis.avplay.close()}catch(e){}
+  var av=$('avvid');try{av.pause();av.removeAttribute('src');av.load()}catch(e){}
+  av.style.cssText='display:none';
+  tv.removeAttribute('srcdoc');tv.src='about:blank';tv.style.display='none';
+  urls.forEach(function(u){URL.revokeObjectURL(u)});urls=[];files={};cfg=null;
+  if(isFs())exitFs();
+  setOv(false);
+  document.body.classList.remove('loaded');$('drop').style.display='flex';
+  $('info').textContent='Sin app cargada.';status('');
+  log('App cerrada','w');
+}
+$('btnClose').onclick=closeWgt;$('fsClose').onclick=closeWgt;
 var insp=false;
 $('btnIn').onclick=function(){insp=!insp;this.setAttribute('aria-pressed',insp);try{tv.contentWindow.__INSPECT=insp}catch(e){}log('Inspector '+(insp?'activado: haz clic en la zona blanca de la TV':'desactivado'),'w')};
 var msgEl=$('msg');
