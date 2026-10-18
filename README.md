@@ -27,14 +27,6 @@ Emulador web de aplicaciones `.wgt` para Samsung Tizen TV. Todo se ejecuta en el
 npm run dev
 ```
 
-## Despliegue en Vercel
-
-1. Sube el repo a GitHub.
-2. En Vercel: **Add New → Project**, importa el repo.
-3. Framework Preset: **Other**. No necesita build; `vercel.json` ya indica `public` como salida.
-
-O con la CLI: `npx vercel --prod`.
-
 ## APK de Android
 
 El workflow `.github/workflows/build-apk.yml` copia `public/index.html` de `main`, lo empaqueta con Capacitor (WebView, horizontal) y compila un APK de depuración.
