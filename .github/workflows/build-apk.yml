@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "public/**"
+      - "assets/**"
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
@@ -48,6 +49,10 @@ jobs:
           JSON
           cp ../public/index.html www/index.html
           npx cap add android
+          # Icono de la app
+          cp -r ../assets assets
+          npm i -D @capacitor/assets@3
+          npx capacitor-assets generate --android
           # Orientación horizontal
           sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
           npx cap sync android
