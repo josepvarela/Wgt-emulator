@@ -36,8 +36,8 @@ button.sw[aria-pressed="true"]::after{content:"Sí"}
 #install:hover{filter:brightness(1.08)}
 #install:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .hint{color:var(--mut);font-size:13px}
-#rail{display:flex;gap:22px;overflow-x:auto;padding:16px 8px 26px;scroll-snap-type:x proximity;scroll-padding:0 24px}
-.tile{position:relative;flex:0 0 auto;scroll-snap-align:start}
+#rail{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:22px;justify-items:center;padding:16px 8px 26px}
+.tile{position:relative}
 .tile .open{width:190px;display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 12px;background:var(--panel);border:2px solid transparent;border-radius:20px;transition:transform .15s,border-color .15s}
 .tile .open:hover,.tile .open:focus-visible{transform:scale(1.06);border-color:var(--tx);outline:none}
 .tile .ic{width:120px;height:120px;border-radius:24px;overflow:hidden;display:grid;place-items:center;font-size:52px;font-weight:700;color:#fff}
@@ -46,7 +46,7 @@ button.sw[aria-pressed="true"]::after{content:"Sí"}
 .tile .vr{font-size:12px;color:var(--mut)}
 .tile .rm{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;border-radius:50%;display:none;font-size:13px;z-index:2}
 .tile:hover .rm,.tile:focus-within .rm{display:block}
-.empty{color:var(--mut);border:2px dashed var(--line);border-radius:20px;padding:42px 28px;min-width:min(520px,100%)}
+.empty{color:var(--mut);border:2px dashed var(--line);border-radius:20px;padding:42px 28px;grid-column:1/-1;justify-self:stretch}
 #runbar{display:flex;gap:8px;flex-wrap:wrap;padding:0 28px 10px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:0 28px 28px}
 @media(max-width:900px){main{grid-template-columns:1fr}#top,#home,#runbar{padding-left:16px;padding-right:16px}main{padding:0 16px 20px}}
@@ -351,7 +351,7 @@ function renderHome(){
   $('appCount').textContent=apps.length+(apps.length===1?' instalada':' instaladas');
   var rail=$('rail');rail.innerHTML='';
   if(!apps.length){var e=document.createElement('div');e.className='empty';e.textContent='Aún no hay apps instaladas. Pulsa «Instalar app» o arrastra aquí tus archivos .wgt.';rail.appendChild(e);return}
-  apps.slice().sort(function(a,b){return a.added-b.added}).forEach(function(a){
+  apps.slice().sort(function(a,b){return b.added-a.added}).forEach(function(a){
     var t=document.createElement('div');t.className='tile';t.setAttribute('role','listitem');
     var o=document.createElement('button');o.className='open';o.type='button';
     var ic=document.createElement('span');ic.className='ic';
@@ -373,7 +373,7 @@ async function installFiles(list){
   }
   renderHome();
   status((okN.length?'Instalada'+(okN.length>1?'s':'')+': '+okN.join(', ')+'. ':'')+(bad.length?'No se pudo instalar '+bad.join(' · '):''),!okN.length&&bad.length>0);
-  if(last){var all=document.querySelectorAll('#rail .open'),el=all[all.length-1];if(el&&!document.body.classList.contains('running')){try{el.focus();el.scrollIntoView({inline:'center',block:'nearest'})}catch(e){}}}
+  if(last){var all=document.querySelectorAll('#rail .open'),el=all[0];if(el&&!document.body.classList.contains('running')){try{el.focus();el.scrollIntoView({inline:'center',block:'nearest'})}catch(e){}}}
 }
 async function launch(rec){
   try{
@@ -404,16 +404,19 @@ $('sheetClose').onclick=$('sheetBg').onclick=function(){openSheet(false)};
 document.addEventListener('keydown',function(ev){
   if(ev.key==='Escape'&&sheetOpen()){ev.preventDefault();openSheet(false);return}
   if(cfg||sheetOpen()||/INPUT|SELECT/.test(ev.target.tagName)||!/^Arrow/.test(ev.key))return;
-  var rows=[[$('gear')],[$('install')],[].slice.call(document.querySelectorAll('#rail .open'))].filter(function(r){return r.length});
-  var a=document.activeElement,ri=-1,ci=0;
-  rows.forEach(function(r,i){var j=r.indexOf(a);if(j>=0){ri=i;ci=j}});
+  var tiles=[].slice.call(document.querySelectorAll('#rail .open')),a=document.activeElement,k=ev.key,g=$('gear'),ins=$('install'),to=null,ti=tiles.indexOf(a);
   ev.preventDefault();
-  if(ri<0){var d=$('install');d.focus();return}
-  if(ev.key==='ArrowLeft')ci=Math.max(0,ci-1);
-  else if(ev.key==='ArrowRight')ci=Math.min(rows[ri].length-1,ci+1);
-  else if(ev.key==='ArrowUp')ri=Math.max(0,ri-1);
-  else ri=Math.min(rows.length-1,ri+1);
-  var el=rows[ri][Math.min(ci,rows[ri].length-1)];el.focus();try{el.scrollIntoView({inline:'center',block:'nearest'})}catch(e){}
+  if(a===g){if(k==='ArrowDown')to=ins}
+  else if(a===ins){if(k==='ArrowUp')to=g;else if(k==='ArrowDown')to=tiles[0]||null}
+  else if(ti>=0){
+    var r=a.getBoundingClientRect();
+    if(k==='ArrowLeft')to=tiles[ti-1];
+    else if(k==='ArrowRight')to=tiles[ti+1];
+    else{var dir=k==='ArrowDown'?1:-1,best=null,bd=1e9;
+      tiles.forEach(function(t){var q=t.getBoundingClientRect();if(dir>0?q.top>r.bottom-10:q.bottom<r.top+10){var d=Math.abs(q.top-r.top)*4+Math.abs(q.left-r.left);if(d<bd){bd=d;best=t}}});
+      to=best||(dir<0?ins:null)}
+  }else{to=ins}
+  if(to){to.focus();try{to.scrollIntoView({block:'nearest'})}catch(e){}}
 });
 function tick(){var d=new Date();$('time').textContent=d.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});$('date').textContent=d.toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'})}
 tick();setInterval(tick,10000);
