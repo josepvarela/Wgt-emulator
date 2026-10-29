@@ -204,6 +204,7 @@ var SHIM=function(MAPJ,BASE){
   var M=MAPJ,PX=window.__PROXY||'',HRE=/(^|\.)(twitch\.tv|ttvnw\.net|jtvnw\.net|twitchcdn\.net|7tv\.io|7tv\.app|betterttv\.net|frankerfacez\.com)$/;
   function pxy(u){try{if(!PX)return u;var a=new URL(u,location.href);if(/^https?:$/.test(a.protocol)&&a.origin!==window.origin)return PX+encodeURIComponent(a.href)}catch(e){}return u}
   function mf(u){return PX?pxy(u):(/^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u)}
+  function up(u){return /^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u}
   function res(u){try{var a=document.createElement('a');a.href=u;var s=String(u);if(/^(https?:|data:|blob:)/i.test(s))return null;s=s.split('#')[0].split('?')[0];if(s[0]==='/')s=s.slice(1);var parts=(BASE+s).split('/'),o=[];parts.forEach(function(p){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)});return parent.__wgtGet?parent.__wgtGet(o.join('/')):null}catch(e){return null}}
   var of=window.fetch;window.fetch=function(u,o){var raw=String(u&&u.url||u),b=res(u&&u.url||u);
     return of.call(window,b||(u instanceof Request?new Request(pxy(u.url),u):pxy(raw)),o).then(function(r){if(!r.ok&&!/^data:|^blob:/.test(raw))rp('warn','HTTP '+r.status+' '+raw.slice(0,140));return r},function(e){rp('error','fetch falló: '+raw.slice(0,140)+' — '+e.message+' (¿CORS o bloqueado?)');throw e})};
@@ -233,7 +234,7 @@ var SHIM=function(MAPJ,BASE){
     try{var pv=parent.document.getElementById('avvid'),pr=pv.getBoundingClientRect(),tb=parent.document.getElementById('tvbox').getBoundingClientRect();
       rp('log','VIDEO plano: '+Math.round((pr.left-tb.left)/tb.width*1920)+','+Math.round((pr.top-tb.top)/tb.height*1080)+' '+Math.round(pr.width/tb.width*1920)+'x'+Math.round(pr.height/tb.height*1080)+' display='+pv.style.display+' fuente='+(pv.currentSrc?'sí':'no')+' original='+pv.videoWidth+'x'+pv.videoHeight+' t='+pv.currentTime.toFixed(1)+' pausa='+pv.paused)}catch(x){}
   },true);
-  try{var D=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');Object.defineProperty(HTMLMediaElement.prototype,'src',{get:D.get,configurable:true,set:function(u){var el=this;if(/\.m3u8(\?|$)/i.test(u)&&parent.Hls&&parent.Hls.isSupported()&&(PX||!el.canPlayType('application/vnd.apple.mpegurl'))){if(el.__h)el.__h.destroy();var h=el.__h=new parent.Hls({xhrSetup:function(x,u){x.open('GET',mf(u),true)}});h.on(parent.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});h.loadSource(u);h.attachMedia(el)}else D.set.call(el,/^http:/i.test(u)?mf(u):u)}})}catch(e){}
+  try{var D=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');Object.defineProperty(HTMLMediaElement.prototype,'src',{get:D.get,configurable:true,set:function(u){var el=this;if(/\.m3u8(\?|$)/i.test(u)&&parent.Hls&&parent.Hls.isSupported()&&(PX||!el.canPlayType('application/vnd.apple.mpegurl'))){if(el.__h)el.__h.destroy();var h=el.__h=new parent.Hls({xhrSetup:function(x,u){x.open('GET',mf(u),true)}});h.on(parent.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});h.loadSource(u);h.attachMedia(el)}else{var s2=up(String(u));el.__pxd=0;D.set.call(el,s2);if(PX&&/^https?:/i.test(s2)&&s2.indexOf(PX)!==0)el.addEventListener('error',function(){if(el.__pxd||el.getAttribute('src')!==s2)return;el.__pxd=1;console.warn('Fallo directo; reintentando por proxy: '+s2);D.set.call(el,PX+encodeURIComponent(s2))},{once:true})}}})}catch(e){}
   window.tizen={
     application:{getCurrentApplication:function(){return{appInfo:{id:appId,name:appId,packageId:appId.split('.')[0]},exit:function(){parent.postMessage({wgt:1,k:'s',m:'tizen.application.exit()'},'*')},hide:function(){},getRequestedAppControl:function(){return{appControl:{operation:'',uri:null,data:[]}}}}},getAppInfo:function(){return{id:appId,name:appId}},launch:function(){},launchAppControl:function(){}},
     tvinputdevice:{registerKey:function(k){console.info('registerKey '+k)},registerKeyBatch:function(){},unregisterKey:function(){},getSupportedKeys:function(){return keys.map(function(n){return{name:n,code:0}})},getKey:function(n){return{name:n,code:0}}},
@@ -248,14 +249,17 @@ var SHIM=function(MAPJ,BASE){
     appcommon:{setScreenSaver:function(){}},
     tvinfo:{getVersion:function(){return'1.0'}},
     avplay:(function(){
-      var P=parent,v=P.document.getElementById('avvid'),st='NONE',l={},hls=null,url='';
+      var P=parent,v=P.document.getElementById('avvid'),st='NONE',l={},hls=null,url='',raw='',prep=false,triedPx=false,hevcBlock=false;
+      function E(n,m){return{name:n,message:m,toString:function(){return n+': '+m}}}
+      function errName(c){return c===4?'PLAYER_ERROR_NOT_SUPPORTED_FILE':c===2?'PLAYER_ERROR_CONNECTION_FAILED':'PLAYER_ERROR_INVALID_OPERATION'}
+      function hevcOK(){return['hvc1.1.6.L120.90','hev1.1.6.L120.90'].some(function(c){return!!v.canPlayType('video/mp4; codecs="'+c+'"')})}
       function ev(n,a){try{l[n]&&l[n].apply(l,a||[])}catch(e){console.error(e)}}
       function bind(){if(v.__b)return;v.__b=1;
         v.addEventListener('waiting',function(){ev('onbufferingstart')});
         v.addEventListener('playing',function(){ev('onbufferingcomplete')});
         v.addEventListener('canplay',function(){ev('onbufferingprogress',[100])});
         v.addEventListener('ended',function(){st='IDLE';ev('onstreamcompleted')});
-        v.addEventListener('error',function(){console.error('avplay: error al reproducir '+url);ev('onerror',['PLAYER_ERROR_CONNECTION_FAILED'])});
+        v.addEventListener('error',function(){if(prep)return;console.error('avplay: error al reproducir '+url);ev('onerror',[errName(v.error&&v.error.code)])});
         v.addEventListener('timeupdate',function(){ev('oncurrentplaytime',[Math.floor(v.currentTime*1000)])});}
       function kill(){if(hls){hls.destroy();hls=null}}
       var rectSet=false;
@@ -263,14 +267,20 @@ var SHIM=function(MAPJ,BASE){
       function fitObj(){if(rectSet)return;var o=document.querySelector('object[type*="avplayer"]');if(o){var r=o.getBoundingClientRect();place(r.left,r.top,r.width,r.height)}}
       function pl(){var p=v.play();if(p&&p.catch)p.catch(function(){console.warn('Autoplay bloqueado: se reproduce sin sonido');v.muted=true;return v.play()})}
       return{
-        open:function(u){bind();kill();url=String(u).split('|')[0];v.style.display='block';
-          if(/\.m3u8(\?|$)/i.test(url)&&P.Hls&&P.Hls.isSupported()&&(PX||!v.canPlayType('application/vnd.apple.mpegurl'))){hls=new P.Hls({xhrSetup:function(x,u){x.open('GET',mf(u),true)}});hls.on(P.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});hls.loadSource(url);hls.attachMedia(v)}else{var src=/^http:/i.test(url)?mf(url):url;if(src!==url)console.warn('Contenido mixto (http en página https): '+(PX?'se enruta por el proxy':'se intenta por https; si falla, activa Proxy CORS en Opciones'));if(/hevc|h\.?265|hvc1/i.test(url)&&!v.canPlayType('video/mp4; codecs="hvc1.1.6.L120.90"'))console.warn('Este navegador no reproduce HEVC: el vídeo puede fallar.');v.src=src}
+        open:function(u){bind();kill();hevcBlock=false;triedPx=false;url=String(u).split('|')[0];raw=url;v.style.display='block';
+          if(/\.m3u8(\?|$)/i.test(url)&&P.Hls&&P.Hls.isSupported()&&(PX||!v.canPlayType('application/vnd.apple.mpegurl'))){hls=new P.Hls({xhrSetup:function(x,u){x.open('GET',mf(u),true)}});hls.on(P.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});hls.loadSource(url);hls.attachMedia(v)}else{var src=up(url);if(src!==url)console.warn('Contenido mixto (http en página https): se sube a https directo, sin proxy');hevcBlock=/hevc|h\.?265|hvc1/i.test(url)&&!hevcOK();if(hevcBlock)console.warn('Este navegador no decodifica HEVC (H.265): este vídeo no se puede reproducir aquí (en una TV Samsung sí).');v.src=src}
           st='IDLE';console.info('avplay.open '+url);fitObj()},
         prepare:function(){st='READY'},
-        prepareAsync:function(ok,err){var done=false;function fin(){if(done)return;done=true;st='READY';ok&&ok()}
-          function bad(){if(done)return;done=true;var c=v.error&&v.error.code,m={1:'cancelado',2:'error de red o contenido mixto bloqueado',3:'error de decodificación',4:'formato o códec no soportado por este navegador (¿HEVC/4K?)'}[c]||'desconocido';console.error('avplay.prepareAsync falló: código '+c+' — '+m+' — '+url);err&&err({name:'PLAYER_ERROR_INVALID_OPERATION',message:m})}
+        prepareAsync:function(ok,err){var done=false;prep=true;
+          function fin(){if(done)return;done=true;prep=false;st='READY';ok&&ok()}
+          function fail(e){if(done)return;done=true;prep=false;console.error('avplay.prepareAsync falló: '+e.name+' — '+e.message+' — '+url);err&&err(e)}
+          if(hevcBlock){v.removeAttribute('src');v.load();setTimeout(function(){fail(E('PLAYER_ERROR_NOT_SUPPORTED_FILE','HEVC/H.265 no soportado por este navegador'))},0);return}
+          function bad(){var c=v.error&&v.error.code;
+            if(!done&&!triedPx&&PX&&/^https?:/i.test(raw)&&(c===2||(c===4&&hevcOK()))){triedPx=true;console.warn('Fallo directo (código '+c+'); reintentando por proxy');v.src=PX+encodeURIComponent(raw);v.addEventListener('error',bad,{once:true});return}
+            var m={1:'cancelado',2:'error de red o contenido mixto bloqueado',3:'error de decodificación',4:'formato/códec no soportado o respuesta HTTP inválida'}[c]||'desconocido';
+            fail(E(errName(c),m+' (código '+c+')'))}
           v.addEventListener('loadedmetadata',fin,{once:true});v.addEventListener('error',bad,{once:true});if(hls)hls.on(P.Hls.Events.MANIFEST_PARSED,fin);
-          setTimeout(function(){if(!done){done=true;console.error('avplay.prepareAsync: tiempo agotado (20 s). Posible contenido mixto, red lenta o códec no soportado: '+url);err&&err({name:'TimeoutError'})}},20000)},
+          setTimeout(function(){fail(E('TimeoutError','tiempo agotado (20 s): red lenta, contenido mixto o códec no soportado'))},20000)},
         play:function(){fitObj();pl();st='PLAYING'},pause:function(){v.pause();st='PAUSED'},
         stop:function(){v.pause();try{v.currentTime=0}catch(e){}st='IDLE'},
         close:function(){kill();v.pause();v.removeAttribute('src');v.load();v.style.display='none';st='NONE'},
