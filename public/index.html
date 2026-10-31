@@ -252,6 +252,16 @@ var SHIM=function(MAPJ,BASE){
       var P=parent,v=P.document.getElementById('avvid'),st='NONE',l={},hls=null,url='',raw='',prep=false,triedPx=false,hevcBlock=false;
       function E(n,m){return{name:n,message:m,toString:function(){return n+': '+m}}}
       function errName(c){return c===4?'PLAYER_ERROR_NOT_SUPPORTED_FILE':c===2?'PLAYER_ERROR_CONNECTION_FAILED':'PLAYER_ERROR_INVALID_OPERATION'}
+      function diag(){
+        if(!PX||!/^https?:/i.test(raw)){console.warn('Diagnóstico: activa Proxy CORS en Opciones para poder inspeccionar la respuesta del servidor (sin proxy el navegador bloquea la lectura por CORS)');return}
+        of.call(window,PX+encodeURIComponent(raw),{headers:{Range:'bytes=0-262143'}}).then(function(r){
+          var ct=r.headers.get('content-type')||'?',cr=r.headers.get('content-range')||'-';
+          return r.arrayBuffer().then(function(b){
+            var u=new Uint8Array(b),n=Math.min(u.length,262144),t='';for(var i=0;i<n;i++)t+=String.fromCharCode(u[i]);
+            var kind=!n?'vacía':u[0]===0x47&&(n<189||u[188]===0x47)?'MPEG-TS (el navegador no lo reproduce directo)':t.slice(4,8)==='ftyp'?'MP4':(u[0]===0x1A&&u[1]===0x45&&u[2]===0xDF&&u[3]===0xA3)?'Matroska/WebM':/^\s*[<{]/.test(t)?'texto/HTML/JSON (¿error del servidor?): '+t.slice(0,120).replace(/\s+/g,' '):'desconocido';
+            var codecs=['avc1','hvc1','hev1','mp4a','ac-3','ec-3'].filter(function(k){return t.indexOf(k)>-1});
+            console.warn('Diagnóstico servidor: HTTP '+r.status+' · '+ct+' · content-range '+cr+' · contenido: '+kind+(codecs.length?' · códecs vistos: '+codecs.join(','):'')+(codecs.indexOf('hvc1')>-1||codecs.indexOf('hev1')>-1?' → HEVC':'')+(codecs.indexOf('ac-3')>-1||codecs.indexOf('ec-3')>-1?' → audio AC3/E-AC3 (Chrome no lo reproduce)':''))})
+        }).catch(function(e){console.warn('Diagnóstico: no se pudo leer por proxy: '+e.message)})}
       function hevcOK(){return['hvc1.1.6.L120.90','hev1.1.6.L120.90'].some(function(c){return!!v.canPlayType('video/mp4; codecs="'+c+'"')})}
       function ev(n,a){try{l[n]&&l[n].apply(l,a||[])}catch(e){console.error(e)}}
       function bind(){if(v.__b)return;v.__b=1;
@@ -276,9 +286,9 @@ var SHIM=function(MAPJ,BASE){
           function fail(e){if(done)return;done=true;prep=false;console.error('avplay.prepareAsync falló: '+e.name+' — '+e.message+' — '+url);err&&err(e)}
           if(hevcBlock){v.removeAttribute('src');v.load();setTimeout(function(){fail(E('PLAYER_ERROR_NOT_SUPPORTED_FILE','HEVC/H.265 no soportado por este navegador'))},0);return}
           function bad(){var c=v.error&&v.error.code;
-            if(!done&&!triedPx&&PX&&/^https?:/i.test(raw)&&(c===2||(c===4&&hevcOK()))){triedPx=true;console.warn('Fallo directo (código '+c+'); reintentando por proxy');v.src=PX+encodeURIComponent(raw);v.addEventListener('error',bad,{once:true});return}
+            if(!done&&!triedPx&&PX&&/^https?:/i.test(raw)&&(c===2||c===4)){triedPx=true;console.warn('Fallo directo (código '+c+'); reintentando por proxy');v.src=PX+encodeURIComponent(raw);v.addEventListener('error',bad,{once:true});return}
             var m={1:'cancelado',2:'error de red o contenido mixto bloqueado',3:'error de decodificación',4:'formato/códec no soportado o respuesta HTTP inválida'}[c]||'desconocido';
-            fail(E(errName(c),m+' (código '+c+')'))}
+            diag();fail(E(errName(c),m+' (código '+c+')'))}
           v.addEventListener('loadedmetadata',fin,{once:true});v.addEventListener('error',bad,{once:true});if(hls)hls.on(P.Hls.Events.MANIFEST_PARSED,fin);
           setTimeout(function(){fail(E('TimeoutError','tiempo agotado (20 s): red lenta, contenido mixto o códec no soportado'))},20000)},
         play:function(){fitObj();pl();st='PLAYING'},pause:function(){v.pause();st='PAUSED'},
