@@ -249,10 +249,13 @@ var SHIM=function(MAPJ,BASE){
     appcommon:{setScreenSaver:function(){}},
     tvinfo:{getVersion:function(){return'1.0'}},
     avplay:(function(){
-      var P=parent,v=P.document.getElementById('avvid'),st='NONE',l={},hls=null,url='',raw='',prep=false,triedPx=false,hevcBlock=false;
+      var P=parent,v=P.document.getElementById('avvid'),st='NONE',l={},hls=null,url='',raw='',prep=false,triedPx=false,hevcBlock=false,cool={},diagAt={},coolBlock=0;
+      function hostOf(u){try{return new URL(u).host}catch(e){return''}}
+      function coolLeft(u){var t=cool[hostOf(u)]||0;return Math.max(0,Math.ceil((t-Date.now())/1000))}
       function E(n,m){return{name:n,message:m,toString:function(){return n+': '+m}}}
       function errName(c){return c===4?'PLAYER_ERROR_NOT_SUPPORTED_FILE':c===2?'PLAYER_ERROR_CONNECTION_FAILED':'PLAYER_ERROR_INVALID_OPERATION'}
       function diag(){
+        if(Date.now()-(diagAt[raw]||0)<60000)return;diagAt[raw]=Date.now();
         if(!PX||!/^https?:/i.test(raw)){console.warn('Diagnóstico: activa Proxy CORS en Opciones para poder inspeccionar la respuesta del servidor (sin proxy el navegador bloquea la lectura por CORS)');return}
         of.call(window,PX+encodeURIComponent(raw),{headers:{Range:'bytes=0-262143'}}).then(function(r){
           var ct=r.headers.get('content-type')||'?',cr=r.headers.get('content-range')||'-';
@@ -260,6 +263,7 @@ var SHIM=function(MAPJ,BASE){
             var u=new Uint8Array(b),n=Math.min(u.length,262144),t='';for(var i=0;i<n;i++)t+=String.fromCharCode(u[i]);
             var kind=!n?'vacía':u[0]===0x47&&(n<189||u[188]===0x47)?'MPEG-TS (el navegador no lo reproduce directo)':t.slice(4,8)==='ftyp'?'MP4':(u[0]===0x1A&&u[1]===0x45&&u[2]===0xDF&&u[3]===0xA3)?'Matroska/WebM':/^\s*[<{]/.test(t)?'texto/HTML/JSON (¿error del servidor?): '+t.slice(0,120).replace(/\s+/g,' '):'desconocido';
             var codecs=['avc1','hvc1','hev1','mp4a','ac-3','ec-3'].filter(function(k){return t.indexOf(k)>-1});
+            if(r.status===429){var ra=parseInt(r.headers.get('retry-after'),10);cool[hostOf(raw)]=Date.now()+(isFinite(ra)?ra:30)*1000;console.warn('El servidor limita peticiones (429): se pausa '+(isFinite(ra)?ra:30)+' s. Reduce reintentos del widget o cierra otras sesiones de la cuenta.')}
             console.warn('Diagnóstico servidor: HTTP '+r.status+' · '+ct+' · content-range '+cr+' · contenido: '+kind+(codecs.length?' · códecs vistos: '+codecs.join(','):'')+(codecs.indexOf('hvc1')>-1||codecs.indexOf('hev1')>-1?' → HEVC':'')+(codecs.indexOf('ac-3')>-1||codecs.indexOf('ec-3')>-1?' → audio AC3/E-AC3 (Chrome no lo reproduce)':''))})
         }).catch(function(e){console.warn('Diagnóstico: no se pudo leer por proxy: '+e.message)})}
       function hevcOK(){return['hvc1.1.6.L120.90','hev1.1.6.L120.90'].some(function(c){return!!v.canPlayType('video/mp4; codecs="'+c+'"')})}
@@ -277,16 +281,17 @@ var SHIM=function(MAPJ,BASE){
       function fitObj(){if(rectSet)return;var o=document.querySelector('object[type*="avplayer"]');if(o){var r=o.getBoundingClientRect();place(r.left,r.top,r.width,r.height)}}
       function pl(){var p=v.play();if(p&&p.catch)p.catch(function(){console.warn('Autoplay bloqueado: se reproduce sin sonido');v.muted=true;return v.play()})}
       return{
-        open:function(u){bind();kill();hevcBlock=false;triedPx=false;url=String(u).split('|')[0];raw=url;v.style.display='block';
-          if(/\.m3u8(\?|$)/i.test(url)&&P.Hls&&P.Hls.isSupported()&&(PX||!v.canPlayType('application/vnd.apple.mpegurl'))){hls=new P.Hls({xhrSetup:function(x,u){x.open('GET',mf(u),true)}});hls.on(P.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});hls.loadSource(url);hls.attachMedia(v)}else{var src=up(url);if(src!==url)console.warn('Contenido mixto (http en página https): se sube a https directo, sin proxy');hevcBlock=/hevc|h\.?265|hvc1/i.test(url)&&!hevcOK();if(hevcBlock)console.warn('Este navegador no decodifica HEVC (H.265): este vídeo no se puede reproducir aquí (en una TV Samsung sí).');v.src=src}
+        open:function(u){bind();kill();hevcBlock=false;triedPx=false;coolBlock=0;url=String(u).split('|')[0];raw=url;v.style.display='block';
+          if(/\.m3u8(\?|$)/i.test(url)&&P.Hls&&P.Hls.isSupported()&&(PX||!v.canPlayType('application/vnd.apple.mpegurl'))){hls=new P.Hls({xhrSetup:function(x,u){x.open('GET',mf(u),true)}});hls.on(P.Hls.Events.ERROR,function(ev,d){if(d.fatal)rp('error','HLS fatal: '+d.type+' / '+d.details)});hls.loadSource(url);hls.attachMedia(v)}else{var src=up(url);if(coolLeft(url)>0){coolBlock=coolLeft(url);v.removeAttribute('src');v.load();console.warn('Servidor en pausa por 429: no se envía la petición ('+coolBlock+' s)');st='IDLE';console.info('avplay.open '+url);return}if(src!==url)console.warn('Contenido mixto (http en página https): se sube a https directo, sin proxy');hevcBlock=/hevc|h\.?265|hvc1/i.test(url)&&!hevcOK();if(hevcBlock)console.warn('Este navegador no decodifica HEVC (H.265): este vídeo no se puede reproducir aquí (en una TV Samsung sí).');v.src=src}
           st='IDLE';console.info('avplay.open '+url);fitObj()},
         prepare:function(){st='READY'},
         prepareAsync:function(ok,err){var done=false;prep=true;
           function fin(){if(done)return;done=true;prep=false;st='READY';ok&&ok()}
           function fail(e){if(done)return;done=true;prep=false;console.error('avplay.prepareAsync falló: '+e.name+' — '+e.message+' — '+url);err&&err(e)}
+          if(coolBlock){setTimeout(function(){fail(E('PLAYER_ERROR_CONNECTION_FAILED','el servidor devolvió 429 (demasiadas peticiones); espera unos segundos'))},0);return}
           if(hevcBlock){v.removeAttribute('src');v.load();setTimeout(function(){fail(E('PLAYER_ERROR_NOT_SUPPORTED_FILE','HEVC/H.265 no soportado por este navegador'))},0);return}
           function bad(){var c=v.error&&v.error.code;
-            if(!done&&!triedPx&&PX&&/^https?:/i.test(raw)&&(c===2||c===4)){triedPx=true;console.warn('Fallo directo (código '+c+'); reintentando por proxy');v.src=PX+encodeURIComponent(raw);v.addEventListener('error',bad,{once:true});return}
+            if(!done&&!triedPx&&PX&&!coolLeft(raw)&&/^https?:/i.test(raw)&&(c===2||c===4)){triedPx=true;console.warn('Fallo directo (código '+c+'); reintentando por proxy');v.src=PX+encodeURIComponent(raw);v.addEventListener('error',bad,{once:true});return}
             var m={1:'cancelado',2:'error de red o contenido mixto bloqueado',3:'error de decodificación',4:'formato/códec no soportado o respuesta HTTP inválida'}[c]||'desconocido';
             diag();fail(E(errName(c),m+' (código '+c+')'))}
           v.addEventListener('loadedmetadata',fin,{once:true});v.addEventListener('error',bad,{once:true});if(hls)hls.on(P.Hls.Events.MANIFEST_PARSED,fin);
