@@ -83,7 +83,7 @@ body:not(.running) #run{display:none}
 #stage:fullscreen #fsbar,#stage.pfs #fsbar{display:flex}
 #fsbar button{background:rgba(20,22,28,.6);padding:6px 10px;font-size:13px}
 #avvid{position:absolute;left:0;top:0;width:100%;height:100%;background:#000;object-fit:contain}
-#msg{display:none;position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(92vw,640px);background:#222633;border:1px solid var(--line);padding:10px 18px;border-radius:12px;z-index:120;font-size:14px;color:var(--tx)}
+input,textarea{background:#10131b;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:13px/1.4 Consolas,monospace;min-width:0;width:100%}textarea{resize:vertical;min-height:76px}.row .field{width:min(260px,58%);display:flex;flex-direction:column;gap:6px}.row .field small{color:var(--mut)}#msg{display:none;position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(92vw,640px);background:#222633;border:1px solid var(--line);padding:10px 18px;border-radius:12px;z-index:120;font-size:14px;color:var(--tx)}
 #sheet{position:fixed;inset:0;z-index:100;display:none}
 #sheet.on{display:block}
 #sheet .bg{position:absolute;inset:0;background:rgba(0,0,0,.55)}
@@ -135,6 +135,11 @@ body:not(.running) #run{display:none}
     <div class="shh"><h2 id="shTitle">Opciones</h2><button id="sheetClose">Cerrar</button></div>
     <div class="row"><div>Resolución de la TV<small>Tamaño virtual de la pantalla</small></div><select id="res" aria-label="Resolución"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option><option value="3840x2160">3840×2160</option></select></div>
     <div class="row"><div>Proxy CORS<small>Enruta las peticiones externas por /api/proxy (solo en Vercel)</small></div><button id="btnPx" class="sw" aria-pressed="false" aria-label="Proxy CORS"></button></div>
+    <div class="row"><div>Backend webOS / Xuper TV<small>Dirección del servicio que atiende home, detail, resolve, etc.</small></div><div class="field"><input id="backendUrl" type="url" spellcheck="false" placeholder="http://127.0.0.1:8910"></div></div>
+    <div class="row"><div>Método del backend<small>GET conserva el formato actual de Xuper TV</small></div><select id="backendMethod"><option value="GET">GET</option><option value="POST">POST</option></select></div>
+    <div class="row"><div>Headers HTTP<small>JSON opcional para token o autorización</small></div><div class="field"><textarea id="backendHeaders" spellcheck="false" placeholder='{"Authorization":"Bearer ..."}'></textarea></div></div>
+    <div class="row"><div>Tiempo de espera / sondeo<small>Milisegundos; sondeo para suscripciones Luna</small></div><div class="field"><input id="backendTiming" type="text" value="20000,10000" placeholder="20000,10000"></div></div>
+    <div class="row"><div>Guardar configuración<small>Se conserva en este navegador</small></div><button id="saveBackend">Guardar backend</button></div>
     <div class="row"><div>Mando transparente<small>Muestra un mando sobre la pantalla</small></div><button id="btnOv" class="sw" aria-pressed="false" aria-label="Mando transparente"></button></div>
     <div class="row"><div>Inspector<small>Haz clic en la TV para ver el elemento y las capas</small></div><button id="btnIn" class="sw" aria-pressed="false" aria-label="Inspector"></button></div>
     <div class="row"><div>Apps instaladas<small id="appCount"></small></div><button id="btnWipe">Desinstalar todas</button></div>
@@ -144,6 +149,11 @@ body:not(.running) #run{display:none}
 (function(){
 var $=function(i){return document.getElementById(i)};
 var tv=$('tv'),box=$('tvbox'),logEl=$('log'),files={},cfg=null,urls=[];
+var bridgeCfg={baseUrl:'http://127.0.0.1:8910',method:'GET',headers:{},timeoutMs:20000,pollMs:10000};
+try{var savedBridge=JSON.parse(localStorage.getItem('wgt-bridge')||'null');if(savedBridge&&typeof savedBridge==='object')bridgeCfg=Object.assign(bridgeCfg,savedBridge)}catch(e){}
+function showBridgeCfg(){ $('backendUrl').value=bridgeCfg.baseUrl||'';$('backendMethod').value=bridgeCfg.method==='POST'?'POST':'GET';$('backendHeaders').value=JSON.stringify(bridgeCfg.headers||{},null,2);$('backendTiming').value=(bridgeCfg.timeoutMs||20000)+','+(bridgeCfg.pollMs||10000) }
+showBridgeCfg();
+$('saveBackend').onclick=function(){try{var u=$('backendUrl').value.trim(),h=JSON.parse($('backendHeaders').value||'{}'),t=$('backendTiming').value.split(',').map(Number);if(u&&!/^https?:\/\//i.test(u))throw new Error('La URL debe comenzar por http:// o https://');if(!h||typeof h!=='object'||Array.isArray(h))throw new Error('Headers debe ser un objeto JSON');if(Object.keys(h).some(function(k){return /^(host|content-length|cookie|origin|referer)$/i.test(k)}))throw new Error('No se permite configurar headers controlados por el navegador');bridgeCfg={baseUrl:u.replace(/\/+$/,''),method:$('backendMethod').value,headers:h,timeoutMs:Math.max(1000,Math.min(120000,t[0]||20000)),pollMs:Math.max(2000,Math.min(120000,t[1]||10000))};localStorage.setItem('wgt-bridge',JSON.stringify(bridgeCfg));if(cfg)load();log('Backend guardado: '+(bridgeCfg.baseUrl||'(sin URL)')+' · '+bridgeCfg.method,'s');status('Configuración del backend guardada')}catch(e){status('Configuración no válida: '+e.message,true)}};
 var KEYS=[['Rojo',403,'r'],['Verde',404,'g'],['Amarillo',405,'y'],['Azul',406,'b'],['▲',38],['Info',457],['◀',37],['OK',13],['▶',39],['Atrás',10009],['▼',40],['Salir',10182],['⏪',412],['Play',415],['⏩',417],['Pausa',19],['Stop',413],['⏯',10252],['Vol+',447],['Silencio',449],['CH+',427],['Vol−',448],['CH−',428],['1',49],['2',50],['3',51],['4',52],['5',53],['6',54],['7',55],['8',56],['9',57],['0',48]];
 var rem=$('remote');
 KEYS.forEach(function(k){var b=document.createElement('button');b.textContent=k[0];if(k[2])b.className=k[2];b.addEventListener('mousedown',function(e){e.preventDefault()});b.onclick=function(){sendKey(k[1])};rem.appendChild(b)});
@@ -202,7 +212,8 @@ function fixHtml(html,base){
 }
 var SHIM=function(MAPJ,BASE){
   var M=MAPJ,PX=window.__PROXY||'',HRE=/(^|\.)(twitch\.tv|ttvnw\.net|jtvnw\.net|twitchcdn\.net|7tv\.io|7tv\.app|betterttv\.net|frankerfacez\.com)$/;
-  function pxy(u){try{if(!PX)return u;var a=new URL(u,location.href);if(/^https?:$/.test(a.protocol)&&a.origin!==window.origin)return PX+encodeURIComponent(a.href)}catch(e){}return u}
+  function isLocalHost(h){h=String(h||'').toLowerCase().replace(/^\[|\]$/g,'');if(h==='localhost'||h==='::1'||h.endsWith('.localhost')||h.endsWith('.local'))return true;if(/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)){var p=h.split('.').map(Number);return p[0]===0||p[0]===10||p[0]===127||(p[0]===169&&p[1]===254)||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)}return false}
+  function pxy(u){try{if(!PX)return u;var a=new URL(u,location.href);if(isLocalHost(a.hostname))return u;if(/^https?:$/.test(a.protocol)&&a.origin!==window.origin)return PX+encodeURIComponent(a.href)}catch(e){}return u}
   function mf(u){return PX?pxy(u):(/^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u)}
   function up(u){return /^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u}
   function res(u){try{var a=document.createElement('a');a.href=u;var s=String(u);if(/^(https?:|data:|blob:)/i.test(s))return null;s=s.split('#')[0].split('?')[0];if(s[0]==='/')s=s.slice(1);var parts=(BASE+s).split('/'),o=[];parts.forEach(function(p){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)});return parent.__wgtGet?parent.__wgtGet(o.join('/')):null}catch(e){return null}}
@@ -212,6 +223,37 @@ var SHIM=function(MAPJ,BASE){
     if(!/^data:|^blob:/.test(raw))x.addEventListener('loadend',function(){if(x.status===0)rp('error','XHR falló: '+raw.slice(0,140)+' (¿CORS o bloqueado?)');else if(x.status>=400)rp('warn','HTTP '+x.status+' '+raw.slice(0,140))});
     return ox.apply(this,a)};
   function rp(k,m){try{parent.postMessage({wgt:1,k:k,m:m},'*')}catch(e){}}
+  // Emulación de PalmServiceBridge: traduce luna://service/method a HTTP configurable.
+  // No suplanta servicios del sistema: solo enruta métodos del backend configurado por el usuario.
+  (function installPalmBridge(){
+    if(window.PalmServiceBridge)return;
+    var bc=window.__WGT_BRIDGE_CONFIG||{},active=[];
+    function encode(v){return v!==null&&typeof v==='object'?JSON.stringify(v):String(v)}
+    function Bridge(){this.onservicecallback=null;this._cancelled=false;this._timer=null;this._controller=null;this._busy=false;active.push(this)}
+    Bridge.prototype.call=function(uri,payload){var self=this,params={};try{params=typeof payload==='string'?JSON.parse(payload||'{}'):(payload||{})}catch(e){params={}}
+      var match=/^luna:\/\/[^/]+\/?(.*)$/i.exec(String(uri||'')),method=match&&match[1]?match[1].replace(/^\/+|\/+$/g,''):'';
+      var base=String(bc.baseUrl||'').replace(/\/+$/,'');
+      if(!base||!method){self._emit({returnValue:false,errorCode:-1,errorText:!base?'Configura el backend webOS en Opciones':'Método Luna no válido: '+uri});return}
+      var verb=String(bc.method||'GET').toUpperCase()==='POST'?'POST':'GET',headers={'Accept':'application/json'},custom=bc.headers||{};
+      Object.keys(custom).forEach(function(k){if(!/^(host|content-length|cookie|origin|referer)$/i.test(k))headers[k]=String(custom[k])});
+      function endpoint(){var path=method.split('/').map(encodeURIComponent).join('/');return base+'/'+path}
+      function once(){if(self._cancelled||self._busy)return;self._busy=true;var url=endpoint(),opts={method:verb,headers:headers,mode:'cors',cache:'no-store',credentials:'omit'};
+        if(verb==='GET'){var q=new URLSearchParams();Object.keys(params).forEach(function(k){if(k!=='subscribe'&&k!=='resubscribe'&&k!=='timeout')q.append(k,encode(params[k]))});if(q.toString())url+='?'+q.toString()}
+        else{headers['Content-Type']=headers['Content-Type']||'application/json;charset=utf-8';var body={};Object.keys(params).forEach(function(k){if(k!=='subscribe'&&k!=='resubscribe'&&k!=='timeout')body[k]=params[k]});opts.body=JSON.stringify(body)}
+        var ctl=typeof AbortController!=='undefined'?new AbortController():null;self._controller=ctl;if(ctl)opts.signal=ctl.signal;
+        var timeout=Math.max(1000,Math.min(120000,Number(bc.timeoutMs)||20000)),timer=setTimeout(function(){if(ctl)ctl.abort()},timeout);
+        fetch(url,opts).then(function(r){return r.text().then(function(txt){var data;try{data=JSON.parse(txt)}catch(e){data={returnValue:false,errorText:txt.slice(0,600)||'El backend devolvió una respuesta vacía o no JSON'}};if(!r.ok){data.returnValue=false;data.errorCode=data.errorCode||r.status;data.errorText=data.errorText||('HTTP '+r.status+' '+r.statusText)}else if(typeof data.returnValue==='undefined')data.returnValue=true;return data})}).catch(function(e){return{returnValue:false,errorCode:e&&e.name==='AbortError'?'TIMEOUT':'NETWORK',errorText:e&&e.name==='AbortError'?'Tiempo de espera agotado ('+timeout+' ms)':(e.message||'Error de red/CORS')}}).then(function(data){clearTimeout(timer);self._busy=false;if(!self._cancelled){if(data.returnValue===false)rp('error','Luna '+method+' · '+(data.errorCode||'ERROR')+' · '+(data.errorText||'falló'));else rp('s','Luna '+method+' respondió correctamente');self._emit(data)}if(self._cancelled&&self._controller)self._controller=null});
+      }
+      once();if(params.subscribe===true){var interval=Math.max(2000,Math.min(120000,Number(bc.pollMs)||10000));self._timer=setInterval(once,interval)}
+    };
+    Bridge.prototype._emit=function(data){try{if(typeof this.onservicecallback==='function')this.onservicecallback(JSON.stringify(data))}catch(e){rp('error','PalmServiceBridge callback: '+e.message)}};
+    Bridge.prototype.cancel=function(){this._cancelled=true;if(this._timer)clearInterval(this._timer);if(this._controller)try{this._controller.abort()}catch(e){}this._timer=null;this._controller=null;this._busy=false};
+    window.PalmServiceBridge=Bridge;
+    window.__WGT_PALM_BRIDGE__=true;
+    window.webOS=window.webOS||{};
+    if(!window.webOS.service)window.webOS.service={request:function(uri,options){options=options||{};var bridge=new Bridge(),method=options.method||'',target=String(uri||'').replace(/\/$/,'')+(method?'/'+method:'');bridge.onservicecallback=function(raw){var data;try{data=JSON.parse(raw)}catch(e){data={returnValue:false,errorText:raw}};if(data.returnValue===false){if(options.onFailure)options.onFailure(data)}else if(options.onSuccess)options.onSuccess(data);if(options.onComplete)options.onComplete(data);if(!options.subscribe)bridge.cancel()};bridge.call(target,JSON.stringify(Object.assign({},options.parameters||{},{subscribe:!!options.subscribe})));return{cancel:function(){bridge.cancel()}}}};
+    rp('s','PalmServiceBridge emulado activo · '+(bc.baseUrl||'backend sin configurar'));
+  })();
   function ser(x){try{if(x instanceof Event){var t=x.target||{};return 'Event['+x.type+']'+(t.tagName?' <'+t.tagName.toLowerCase()+'>':'')+(t.error?' code='+t.error.code:'')+((t.currentSrc||t.url)?' '+String(t.currentSrc||t.url).slice(0,120):'')}if(x instanceof Error)return x.name+': '+x.message;return typeof x==='object'?JSON.stringify(x):String(x)}catch(e){return String(x)}}
   ['log','warn','error','info'].forEach(function(k){var o=console[k];console[k]=function(){rp(k,[].map.call(arguments,ser).join(' '));return o.apply(console,arguments)}});
   document.addEventListener('error',function(e){var t=e.target;if(t&&/^(VIDEO|AUDIO)$/.test(t.tagName))rp('error','Media error code='+(t.error&&t.error.code)+' '+(t.currentSrc||t.src||''))},true);
@@ -316,7 +358,7 @@ function load(){
   var map={};
   var base=entry.indexOf('/')>=0?entry.slice(0,entry.lastIndexOf('/')+1):'';
   var s=doc.createElement('script');
-  s.textContent='window.__APPID='+JSON.stringify(cfg.id)+';window.__PROXY='+JSON.stringify(px?location.origin+'/api/proxy?url=':'')+';('+SHIM.toString()+')('+JSON.stringify(map)+','+JSON.stringify(base)+');';
+  s.textContent='window.__APPID='+JSON.stringify(cfg.id)+';window.__PROXY='+JSON.stringify(px?location.origin+'/api/proxy?url=':'')+';window.__WGT_BRIDGE_CONFIG='+JSON.stringify(bridgeCfg)+';('+SHIM.toString()+')('+JSON.stringify(map)+','+JSON.stringify(base)+');';
   doc.head.insertBefore(s,doc.head.firstChild);
   var st=doc.createElement('style');st.textContent='html,body{margin:0;overflow:hidden}';doc.head.appendChild(st);
   tv.srcdoc='<!DOCTYPE html>'+doc.documentElement.outerHTML;
