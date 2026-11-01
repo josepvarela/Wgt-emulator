@@ -212,7 +212,7 @@ function fixHtml(html,base){
 }
 var SHIM=function(MAPJ,BASE){
   var M=MAPJ,PX=window.__PROXY||'',HRE=/(^|\.)(twitch\.tv|ttvnw\.net|jtvnw\.net|twitchcdn\.net|7tv\.io|7tv\.app|betterttv\.net|frankerfacez\.com)$/;
-  function pxy(u){try{if(!PX)return u;var a=new URL(u,location.href);if(/^https?:$/.test(a.protocol)&&a.origin!==window.origin)return PX+encodeURIComponent(a.href)}catch(e){}return u}
+  function isLocalHost(h){h=String(h||'').toLowerCase().replace(/^\[|\]$/g,'');if(h==='localhost'||h==='::1'||h.endsWith('.localhost')||h.endsWith('.local'))return true;if(/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(h)){var p=h.split('.').map(Number);return p[0]===0||p[0]===10||p[0]===127||(p[0]===169&&p[1]===254)||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)}return false}\n  function pxy(u){try{if(!PX)return u;var a=new URL(u,location.href);if(isLocalHost(a.hostname))return u;if(/^https?:$/.test(a.protocol)&&a.origin!==window.origin)return PX+encodeURIComponent(a.href)}catch(e){}return u}
   function mf(u){return PX?pxy(u):(/^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u)}
   function up(u){return /^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u}
   function res(u){try{var a=document.createElement('a');a.href=u;var s=String(u);if(/^(https?:|data:|blob:)/i.test(s))return null;s=s.split('#')[0].split('?')[0];if(s[0]==='/')s=s.slice(1);var parts=(BASE+s).split('/'),o=[];parts.forEach(function(p){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)});return parent.__wgtGet?parent.__wgtGet(o.join('/')):null}catch(e){return null}}
@@ -230,8 +230,8 @@ var SHIM=function(MAPJ,BASE){
     function encode(v){return v!==null&&typeof v==='object'?JSON.stringify(v):String(v)}
     function Bridge(){this.onservicecallback=null;this._cancelled=false;this._timer=null;this._controller=null;this._busy=false;active.push(this)}
     Bridge.prototype.call=function(uri,payload){var self=this,params={};try{params=typeof payload==='string'?JSON.parse(payload||'{}'):(payload||{})}catch(e){params={}}
-      var match=/^luna:\\/\\/[^/]+\\/?(.*)$/i.exec(String(uri||'')),method=match&&match[1]?match[1].replace(/^\\/+|\\/+$/g,''):'';
-      var base=String(bc.baseUrl||'').replace(/\\/+$/,'');
+      var match=/^luna:\/\/[^/]+\/?(.*)$/i.exec(String(uri||'')),method=match&&match[1]?match[1].replace(/^\/+|\/+$/g,''):'';
+      var base=String(bc.baseUrl||'').replace(/\/+$/,'');
       if(!base||!method){self._emit({returnValue:false,errorCode:-1,errorText:!base?'Configura el backend webOS en Opciones':'Método Luna no válido: '+uri});return}
       var verb=String(bc.method||'GET').toUpperCase()==='POST'?'POST':'GET',headers={'Accept':'application/json'},custom=bc.headers||{};
       Object.keys(custom).forEach(function(k){if(!/^(host|content-length|cookie|origin|referer)$/i.test(k))headers[k]=String(custom[k])});
@@ -241,7 +241,7 @@ var SHIM=function(MAPJ,BASE){
         else{headers['Content-Type']=headers['Content-Type']||'application/json;charset=utf-8';var body={};Object.keys(params).forEach(function(k){if(k!=='subscribe'&&k!=='resubscribe'&&k!=='timeout')body[k]=params[k]});opts.body=JSON.stringify(body)}
         var ctl=typeof AbortController!=='undefined'?new AbortController():null;self._controller=ctl;if(ctl)opts.signal=ctl.signal;
         var timeout=Math.max(1000,Math.min(120000,Number(bc.timeoutMs)||20000)),timer=setTimeout(function(){if(ctl)ctl.abort()},timeout);
-        fetch(url,opts).then(function(r){return r.text().then(function(txt){var data;try{data=JSON.parse(txt)}catch(e){data={returnValue:false,errorText:txt.slice(0,600)||'El backend devolvió una respuesta vacía o no JSON'}};if(!r.ok){data.returnValue=false;data.errorCode=data.errorCode||r.status;data.errorText=data.errorText||('HTTP '+r.status+' '+r.statusText)}else if(typeof data.returnValue==='undefined')data.returnValue=true;return data})}).catch(function(e){return{returnValue:false,errorCode:e&&e.name==='AbortError'?'TIMEOUT':'NETWORK',errorText:e&&e.name==='AbortError'?'Tiempo de espera agotado ('+timeout+' ms)':(e.message||'Error de red/CORS')}}).then(function(data){clearTimeout(timer);self._busy=false;if(!self._cancelled)self._emit(data);if(self._cancelled&&self._controller)self._controller=null});
+        fetch(url,opts).then(function(r){return r.text().then(function(txt){var data;try{data=JSON.parse(txt)}catch(e){data={returnValue:false,errorText:txt.slice(0,600)||'El backend devolvió una respuesta vacía o no JSON'}};if(!r.ok){data.returnValue=false;data.errorCode=data.errorCode||r.status;data.errorText=data.errorText||('HTTP '+r.status+' '+r.statusText)}else if(typeof data.returnValue==='undefined')data.returnValue=true;return data})}).catch(function(e){return{returnValue:false,errorCode:e&&e.name==='AbortError'?'TIMEOUT':'NETWORK',errorText:e&&e.name==='AbortError'?'Tiempo de espera agotado ('+timeout+' ms)':(e.message||'Error de red/CORS')}}).then(function(data){clearTimeout(timer);self._busy=false;if(!self._cancelled){if(data.returnValue===false)rp('error','Luna '+method+' · '+(data.errorCode||'ERROR')+' · '+(data.errorText||'falló'));else rp('s','Luna '+method+' respondió correctamente');self._emit(data)}if(self._cancelled&&self._controller)self._controller=null});
       }
       once();if(params.subscribe===true){var interval=Math.max(2000,Math.min(120000,Number(bc.pollMs)||10000));self._timer=setInterval(once,interval)}
     };
