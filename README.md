@@ -27,6 +27,25 @@ Emulador web de aplicaciones `.wgt` para Samsung Tizen TV. Todo se ejecuta en el
 npm run dev
 ```
 
+## Compatibilidad webOS / PalmServiceBridge
+
+El emulador incorpora un puente HTTP para aplicaciones WGT que utilizan `PalmServiceBridge` y llamadas Luna. Las llamadas como `luna://com.notyitan.tv.service/home` se traducen al endpoint HTTP `<backend>/<método>`.
+
+En **Opciones** configura:
+
+- **Backend webOS / Xuper TV**: URL base del servicio. Por defecto `http://127.0.0.1:8910` (localhost de la máquina donde se abre el navegador, no el servidor de Vercel).
+- **Método**: GET (formato compatible con el fallback HTTP actual de Xuper TV) o POST.
+- **Headers HTTP**: objeto JSON para añadir los encabezados de autenticación que proporcione el operador del backend.
+- **Tiempo de espera / sondeo**: timeout y frecuencia de consulta para simular suscripciones Luna.
+
+El puente conserva callbacks de éxito/error, entrega errores HTTP con su código y mensaje, y permite cancelar las suscripciones. Las suscripciones se simulan mediante sondeo periódico porque un backend HTTP REST no implementa por sí mismo el bus Luna.
+
+**Importante:** el emulador no puede crear ni adivinar credenciales ni permisos del servicio. Un HTTP 401/403 significa que el backend rechazó la petición; revisa los headers/token y los permisos del servicio. Para acceder desde una página HTTPS a un backend local, el navegador también puede exigir CORS y permisos de acceso a red local. El proxy de Vercel no se utiliza para direcciones loopback o privadas y mantiene su protección SSRF.
+
+## Reproducción multimedia
+
+La capa `webapis.avplay` utiliza el elemento `video` del navegador y HLS.js cuando Media Source Extensions están disponibles. La compatibilidad depende de los códecs que soporte el navegador (por ejemplo, HEVC/H.265 y AC-3/E-AC-3 pueden no estar disponibles en Chrome de escritorio). DRM y decodificación propietaria de la TV no se emulan.
+
 ## APK de Android
 
 El workflow `.github/workflows/build-apk.yml` copia `public/index.html` de `main`, lo empaqueta con Capacitor (WebView, horizontal) y compila un APK de depuración.
