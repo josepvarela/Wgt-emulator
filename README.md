@@ -4,7 +4,7 @@ Emulador web de aplicaciones `.wgt` para Samsung Tizen TV. Todo se ejecuta en el
 
 ## Uso
 
-1. Abre la web y arrastra un `.wgt` (o usa «Abrir .wgt»).
+1. Abre la web y arrastra un `.wgt` o `.tpk` (o usa «Instalar app»).
 2. Elige la resolución (720p, 1080p o 4K).
 3. Controla la app con el mando virtual o el teclado.
 
@@ -16,6 +16,10 @@ Emulador web de aplicaciones `.wgt` para Samsung Tizen TV. Todo se ejecuta en el
 | F1–F4 | Rojo, verde, amarillo, azul |
 | Espacio | Play/Pausa |
 | Re Pág / Av Pág | CH+ / CH− |
+
+## Soporte de .tpk
+
+Los `.tpk` se pueden instalar y aparecen en el launcher con la etiqueta **TPK**. El emulador lee `tizen-manifest.xml` (package, versión, tipo, perfil, privilegios e icono) y lo muestra al abrirlo. Los `.tpk` nativos o .NET **no se pueden ejecutar en el navegador**; si un `.tpk` incluye `config.xml` e `index.html`, se ejecuta como un `.wgt`.
 
 ## APIs emuladas
 

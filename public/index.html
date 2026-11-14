@@ -46,6 +46,15 @@ button.sw[aria-pressed="true"]::after{content:"Sí"}
 .tile .vr{font-size:12px;color:var(--mut)}
 .tile .rm{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;border-radius:50%;display:none;font-size:13px;z-index:2}
 .tile:hover .rm,.tile:focus-within .rm{display:block}
+.tile .bd{position:absolute;top:10px;left:10px;z-index:2;background:var(--or);color:#1b1b1f;font-size:11px;font-weight:700;padding:2px 7px;border-radius:8px;letter-spacing:.5px}
+#tpkd{position:fixed;inset:0;z-index:110;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6);padding:16px}
+#tpkd.on{display:flex}
+#tpkd .bx{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px 24px;width:min(560px,100%);max-height:90vh;overflow:auto}
+#tpkd h2{margin:0 0 4px;font-size:20px}
+#tpkd .wn{background:#2b2110;border:1px solid #6b5420;color:#f0c060;border-radius:10px;padding:10px 12px;font-size:13px;margin:12px 0}
+#tpkd dl{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;margin:0;font-size:13px}
+#tpkd dt{color:var(--mut)}#tpkd dd{margin:0;word-break:break-word}
+#tpkd .ft{display:flex;justify-content:flex-end;margin-top:16px}
 .empty{color:var(--mut);border:2px dashed var(--line);border-radius:20px;padding:42px 28px;grid-column:1/-1;justify-self:stretch}
 #runbar{display:flex;gap:8px;flex-wrap:wrap;padding:0 28px 10px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:0 28px 28px}
@@ -104,8 +113,8 @@ input,textarea{background:#10131b;color:var(--tx);border:1px solid var(--line);b
   <div class="hero">
     <h2>Mis apps</h2>
     <button id="install">+ Instalar app</button>
-    <span class="hint">Elige uno o varios .wgt, o arrástralos aquí. Todo se ejecuta en tu navegador.</span>
-    <input id="file" type="file" multiple hidden>
+    <span class="hint">Elige uno o varios .wgt o .tpk, o arrástralos aquí. Todo se ejecuta en tu navegador.</span>
+    <input id="file" type="file" accept=".wgt,.tpk,.zip" multiple hidden>
   </div>
   <div id="rail" role="list"></div>
 </section>
@@ -129,6 +138,7 @@ input,textarea{background:#10131b;color:var(--tx);border:1px solid var(--line);b
   </main>
 </section>
 <div id="msg" role="status" aria-live="polite"></div>
+<div id="tpkd" role="dialog" aria-modal="true" aria-labelledby="tpkT"><div class="bx"><h2 id="tpkT"></h2><div id="tpkS" class="hint"></div><div class="wn">Los paquetes .tpk son apps nativas o .NET de Tizen. El navegador no puede ejecutar código nativo, así que aquí solo se muestra la información del paquete. Para ejecutarlo usa una TV Samsung o el emulador oficial de Tizen Studio.</div><dl id="tpkL"></dl><div class="ft"><button id="tpkC">Cerrar</button></div></div></div>
 <div id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle">
   <div class="bg" id="sheetBg"></div>
   <div class="pn">
@@ -391,10 +401,47 @@ function ensureZip(){return new Promise(function(ok,no){if(window.JSZip)return o
 function showRun(){document.body.classList.add('running');$('crumb').textContent=cfg?cfg.name:''}
 async function parseWgt(file){
   await ensureZip();
-  var zip=await JSZip.loadAsync(file),fl={};
+  var zip0=await JSZip.loadAsync(file);
+  var nm0=Object.keys(zip0.files).filter(function(n){return!zip0.files[n].dir&&!/^__MACOSX\//.test(n)});
+  var hasCfg=nm0.some(function(n){return/(^|\/)config\.xml$/i.test(n)});
+  var tm=nm0.filter(function(n){return/(^|\/)tizen-manifest\.xml$/i.test(n)}).sort(function(a,b){return a.length-b.length})[0];
+  if(!hasCfg&&tm)return parseTpk(zip0,nm0,tm,file);
+  return parseWgtZip(zip0,file);
+}
+async function parseTpk(zip,names,tm,file){
+  var pre=tm.slice(0,tm.length-'tizen-manifest.xml'.length);
+  var x=new DOMParser().parseFromString(await zip.files[tm].async('string'),'application/xml');
+  if(x.getElementsByTagName('parsererror')[0])throw new Error('tizen-manifest.xml no es válido.');
+  var man=x.documentElement,q=function(t){return x.getElementsByTagNameNS('*',t)[0]||x.getElementsByTagName(t)[0]};
+  var ap=q('ui-application')||q('service-application')||q('watch-application')||q('widget-application'),lb=ap&&(ap.getElementsByTagNameNS('*','label')[0]||ap.getElementsByTagName('label')[0]);
+  var pk=man.getAttribute('package')||'tpk.app',appid=ap&&ap.getAttribute('appid')||pk;
+  var name=lb&&lb.textContent&&lb.textContent.trim()||appid.split('.').pop()||file.name.replace(/\.tpk$/i,'');
+  var ie=ap&&(ap.getElementsByTagNameNS('*','icon')[0]||ap.getElementsByTagName('icon')[0]),iname=ie&&ie.textContent&&ie.textContent.trim()||'';
+  var cand=[];if(iname){cand=[pre+'shared/res/'+iname,pre+'res/'+iname,pre+iname]}
+  var ipath=cand.filter(function(c){return zip.files[c]})[0];
+  if(!ipath&&iname){var b=iname.split('/').pop().toLowerCase();ipath=names.filter(function(n){return n.split('/').pop().toLowerCase()===b})[0]}
+  var icon='';
+  if(ipath){var d=await zip.files[ipath].async('uint8array');if(d.length<400000)icon='data:'+(MIME[ipath.split('.').pop().toLowerCase()]||'image/png')+';base64,'+b64(d)}
+  var pv=[].slice.call(x.getElementsByTagNameNS('*','privilege')).concat([].slice.call(x.getElementsByTagName('privilege'))).map(function(e){return e.textContent.trim().replace('http://tizen.org/privilege/','')});
+  pv=pv.filter(function(v,i){return v&&pv.indexOf(v)===i});
+  var pf=q('profile');
+  var meta={package:pk,appid:appid,exec:ap&&ap.getAttribute('exec')||'—',type:ap&&ap.getAttribute('type')||'—',profile:pf&&pf.getAttribute('name')||'—',api:man.getAttribute('api-version')||'—',privileges:pv,files:names.slice(0,300),size:file.size};
+  return{native:true,files:{},icon:icon,cfg:{id:pk,name:name,content:'',remote:null,version:man.getAttribute('version')||'—',count:names.length,meta:meta}};
+}
+function showTpk(rec,cfg0){
+  var m=cfg0.meta,L=$('tpkL');L.innerHTML='';
+  $('tpkT').textContent=cfg0.name;$('tpkS').textContent='Paquete .tpk · '+(m.size/1048576).toFixed(2)+' MB';
+  [['Package',m.package],['App ID',m.appid],['Versión',cfg0.version],['Tipo',m.type],['Ejecutable',m.exec],['Perfil',m.profile],['API Tizen',m.api],['Privilegios',m.privileges.join(', ')||'—'],['Archivos',cfg0.count+(m.files.length?' · p. ej. '+m.files.slice(0,6).join(', '):'')]].forEach(function(r){var a=document.createElement('dt'),b=document.createElement('dd');a.textContent=r[0];b.textContent=r[1];L.appendChild(a);L.appendChild(b)});
+  $('tpkd').classList.add('on');try{$('tpkC').focus()}catch(e){}
+}
+$('tpkC').onclick=function(){$('tpkd').classList.remove('on')};
+$('tpkd').addEventListener('click',function(e){if(e.target===$('tpkd'))$('tpkd').classList.remove('on')});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('tpkd').classList.contains('on')){$('tpkd').classList.remove('on');e.stopPropagation()}},true);
+async function parseWgtZip(zip,file){
+  var fl={};
   var names=Object.keys(zip.files).filter(function(n){return!zip.files[n].dir&&!/^__MACOSX\//.test(n)});
   var cp=names.filter(function(n){return/(^|\/)config\.xml$/i.test(n)}).sort(function(a,b){return a.length-b.length})[0];
-  if(!cp)throw new Error('El paquete no contiene config.xml. ¿Es un .wgt de Tizen?');
+  if(!cp)throw new Error('El paquete no contiene config.xml ni tizen-manifest.xml. ¿Es un .wgt o .tpk de Tizen?');
   var pre=cp.slice(0,cp.length-10);
   for(var i=0;i<names.length;i++){if(names[i].indexOf(pre)!==0)continue;fl[norm(names[i].slice(pre.length))]={data:await zip.files[names[i]].async('uint8array')}}
   var x=new DOMParser().parseFromString(new TextDecoder().decode(fl['config.xml'].data),'application/xml');
@@ -403,7 +450,7 @@ async function parseWgt(file){
   var raw=c&&c.getAttribute('src')||'index.html',remote=/^https?:\/\//i.test(raw)?raw:null,entry=remote?'':norm(raw);
   if(!remote&&!fl[entry])throw new Error('No existe el archivo de entrada: '+entry);
   var id=app&&(app.getAttribute('id')||app.getAttribute('tizen:id'))||(x.documentElement.getAttribute('id')||'app.id');
-  var name=n&&n.textContent&&n.textContent.trim()||file.name.replace(/\.(wgt|zip)$/i,'');
+  var name=n&&n.textContent&&n.textContent.trim()||file.name.replace(/\.(wgt|zip|tpk)$/i,'');
   var ip=ic&&ic.getAttribute('src');ip=ip?norm(ip):'';
   if(!ip||!fl[ip])ip=['icon.png','icon.jpg','icon.jpeg','icon.svg'].filter(function(p){return fl[p]})[0]||'';
   var icon='';if(ip&&fl[ip].data.length<400000){icon='data:'+(MIME[ip.split('.').pop().toLowerCase()]||'image/png')+';base64,'+b64(fl[ip].data)}
@@ -417,7 +464,7 @@ function renderHome(){
   $('crumb').textContent='WGT Emulator';
   $('appCount').textContent=apps.length+(apps.length===1?' instalada':' instaladas');
   var rail=$('rail');rail.innerHTML='';
-  if(!apps.length){var e=document.createElement('div');e.className='empty';e.textContent='Aún no hay apps instaladas. Pulsa «Instalar app» o arrastra aquí tus archivos .wgt.';rail.appendChild(e);return}
+  if(!apps.length){var e=document.createElement('div');e.className='empty';e.textContent='Aún no hay apps instaladas. Pulsa «Instalar app» o arrastra aquí tus archivos .wgt o .tpk.';rail.appendChild(e);return}
   apps.slice().sort(function(a,b){return b.added-a.added}).forEach(function(a){
     var t=document.createElement('div');t.className='tile';t.setAttribute('role','listitem');
     var o=document.createElement('button');o.className='open';o.type='button';
@@ -428,13 +475,13 @@ function renderHome(){
     var vr=document.createElement('span');vr.className='vr';vr.textContent='v'+a.version;
     o.appendChild(ic);o.appendChild(nm);o.appendChild(vr);o.onclick=function(){launch(a)};
     var rm=document.createElement('button');rm.className='rm';rm.type='button';rm.textContent='✕';rm.setAttribute('aria-label','Desinstalar '+a.name);rm.onclick=function(){uninstall(a)};
-    t.appendChild(o);t.appendChild(rm);rail.appendChild(t)});
+    t.appendChild(o);t.appendChild(rm);if(a.kind==='tpk'){var bd=document.createElement('span');bd.className='bd';bd.textContent='TPK';t.appendChild(bd)}rail.appendChild(t)});
 }
 async function installFiles(list){
   list=[].slice.call(list);var okN=[],bad=[],last=null;
   for(var i=0;i<list.length;i++){
     var f=list[i];status('Instalando '+f.name+' ('+(i+1)+'/'+list.length+')…');
-    try{var r=await parseWgt(f),rec={id:r.cfg.id+'|'+r.cfg.name,name:r.cfg.name,version:r.cfg.version,icon:r.icon,blob:f,added:Date.now()+i};
+    try{var r=await parseWgt(f),rec={id:r.cfg.id+'|'+r.cfg.name,name:r.cfg.name,version:r.cfg.version,icon:r.icon,blob:f,added:Date.now()+i,kind:r.native?'tpk':'wgt'};
       apps=apps.filter(function(a){return a.id!==rec.id});apps.push(rec);await dbTx('readwrite',function(st){return st.put(rec)});okN.push(rec.name);last=rec.name}
     catch(e){bad.push(f.name+': '+e.message);log('Error instalando '+f.name+': '+e.message,'e')}
   }
@@ -445,7 +492,7 @@ async function installFiles(list){
 async function launch(rec){
   try{
     status('Abriendo '+rec.name+'…');
-    var r=await parseWgt(rec.blob);files=r.files;cfg=r.cfg;
+    var r=await parseWgt(rec.blob);if(r.native){status('');showTpk(rec,r.cfg);return}files=r.files;cfg=r.cfg;
     $('info').innerHTML='<b>'+esc(cfg.name)+'</b><br>ID: '+esc(cfg.id)+'<br>Versión: '+esc(cfg.version)+'<br>Entrada: '+esc(cfg.remote||cfg.content)+'<br>Archivos: '+cfg.count;
     logEl.innerHTML='';log('Paquete leído: '+rec.name);
     status('');load();
