@@ -1,6 +1,12 @@
 # WGT Emulator
 
-Emulador web de aplicaciones `.wgt` para Samsung Tizen TV. Todo se ejecuta en el navegador: no hay backend.
+Emulador web de aplicaciones `.wgt` para Samsung Tizen TV. Todo se ejecuta en el navegador, sin backend ni servicios de Vercel. La versión web se publica como sitio estático mediante GitHub Pages.
+
+## Sitio web
+
+Tras activar GitHub Pages y ejecutar el workflow de despliegue, el emulador estará disponible en:
+
+`https://josepvarela.github.io/Wgt-emulator/`
 
 ## Uso
 
@@ -37,14 +43,14 @@ El emulador incorpora un puente HTTP para aplicaciones WGT que utilizan `PalmSer
 
 En **Opciones** configura:
 
-- **Backend webOS / Xuper TV**: URL base del servicio. Por defecto `http://127.0.0.1:8910` (localhost de la máquina donde se abre el navegador, no el servidor de Vercel).
+- **Backend webOS / Xuper TV**: URL base del servicio. Por defecto `http://127.0.0.1:8910` (localhost de la máquina donde se abre el navegador, no el servidor de GitHub Pages).
 - **Método**: GET (formato compatible con el fallback HTTP actual de Xuper TV) o POST.
 - **Headers HTTP**: objeto JSON para añadir los encabezados de autenticación que proporcione el operador del backend.
 - **Tiempo de espera / sondeo**: timeout y frecuencia de consulta para simular suscripciones Luna.
 
 El puente conserva callbacks de éxito/error, entrega errores HTTP con su código y mensaje, y permite cancelar las suscripciones. Las suscripciones se simulan mediante sondeo periódico porque un backend HTTP REST no implementa por sí mismo el bus Luna.
 
-**Importante:** el emulador no puede crear ni adivinar credenciales ni permisos del servicio. Un HTTP 401/403 significa que el backend rechazó la petición; revisa los headers/token y los permisos del servicio. Para acceder desde una página HTTPS a un backend local, el navegador también puede exigir CORS y permisos de acceso a red local. El proxy de Vercel no se utiliza para direcciones loopback o privadas y mantiene su protección SSRF.
+**Importante:** GitHub Pages solo aloja archivos estáticos. No ejecuta funciones de servidor ni ofrece un proxy CORS. Las peticiones a servicios externos deben permitir CORS desde el navegador. El emulador no crea ni adivina credenciales o permisos: un HTTP 401/403 significa que el backend rechazó la petición. Para acceder desde una página HTTPS a un backend local, el navegador también puede exigir CORS y permisos de acceso a red local.
 
 ## Reproducción multimedia
 
@@ -62,6 +68,7 @@ El workflow `.github/workflows/build-apk.yml` copia `public/index.html` de `main
 
 - Recursos cargados dinámicamente por JS (p. ej. `img.src = "x.png"`) pueden no resolverse.
 - DRM, HbbTV y APIs de dispositivo reales no están disponibles.
+- Los servicios remotos que no permitan CORS no se pueden consultar directamente desde el sitio estático.
 
 ## Licencia
 
