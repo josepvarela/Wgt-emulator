@@ -144,7 +144,6 @@ input,textarea{background:#10131b;color:var(--tx);border:1px solid var(--line);b
   <div class="pn">
     <div class="shh"><h2 id="shTitle">Opciones</h2><button id="sheetClose">Cerrar</button></div>
     <div class="row"><div>Resolución de la TV<small>Tamaño virtual de la pantalla</small></div><select id="res" aria-label="Resolución"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option><option value="3840x2160">3840×2160</option></select></div>
-    <div class="row"><div>Proxy CORS<small>Enruta las peticiones externas por /api/proxy (solo en Vercel)</small></div><button id="btnPx" class="sw" aria-pressed="false" aria-label="Proxy CORS"></button></div>
     <div class="row"><div>Backend webOS / Xuper TV<small>Dirección del servicio que atiende home, detail, resolve, etc.</small></div><div class="field"><input id="backendUrl" type="url" spellcheck="false" placeholder="http://127.0.0.1:8910"></div></div>
     <div class="row"><div>Método del backend<small>GET conserva el formato actual de Xuper TV</small></div><select id="backendMethod"><option value="GET">GET</option><option value="POST">POST</option></select></div>
     <div class="row"><div>Headers HTTP<small>JSON opcional para token o autorización</small></div><div class="field"><textarea id="backendHeaders" spellcheck="false" placeholder='{"Authorization":"Bearer ..."}'></textarea></div></div>
@@ -221,7 +220,7 @@ function fixHtml(html,base){
   return doc;
 }
 var SHIM=function(MAPJ,BASE){
-  var M=MAPJ,PX=window.__PROXY||'',HRE=/(^|\.)(twitch\.tv|ttvnw\.net|jtvnw\.net|twitchcdn\.net|7tv\.io|7tv\.app|betterttv\.net|frankerfacez\.com)$/;
+  var M=MAPJ,PX='';
   function isLocalHost(h){h=String(h||'').toLowerCase().replace(/^\[|\]$/g,'');if(h==='localhost'||h==='::1'||h.endsWith('.localhost')||h.endsWith('.local'))return true;if(/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)){var p=h.split('.').map(Number);return p[0]===0||p[0]===10||p[0]===127||(p[0]===169&&p[1]===254)||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)}return false}
   function pxy(u){try{if(!PX)return u;var a=new URL(u,location.href);if(isLocalHost(a.hostname))return u;if(/^https?:$/.test(a.protocol)&&a.origin!==window.origin)return PX+encodeURIComponent(a.href)}catch(e){}return u}
   function mf(u){return PX?pxy(u):(/^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u)}
@@ -308,7 +307,7 @@ var SHIM=function(MAPJ,BASE){
       function errName(c){return c===4?'PLAYER_ERROR_NOT_SUPPORTED_FILE':c===2?'PLAYER_ERROR_CONNECTION_FAILED':'PLAYER_ERROR_INVALID_OPERATION'}
       function diag(){
         if(Date.now()-(diagAt[raw]||0)<60000)return;diagAt[raw]=Date.now();
-        if(!PX||!/^https?:/i.test(raw)){console.warn('Diagnóstico: activa Proxy CORS en Opciones para poder inspeccionar la respuesta del servidor (sin proxy el navegador bloquea la lectura por CORS)');return}
+        if(!PX||!/^https?:/i.test(raw)){console.warn('Diagnóstico: la lectura de respuestas externas depende de que el servidor remoto permita CORS. GitHub Pages no proporciona un proxy de servidor.');return}
         of.call(window,PX+encodeURIComponent(raw),{headers:{Range:'bytes=0-262143'}}).then(function(r){
           var ct=r.headers.get('content-type')||'?',cr=r.headers.get('content-range')||'-';
           return r.arrayBuffer().then(function(b){
@@ -368,7 +367,7 @@ function load(){
   var map={};
   var base=entry.indexOf('/')>=0?entry.slice(0,entry.lastIndexOf('/')+1):'';
   var s=doc.createElement('script');
-  s.textContent='window.__APPID='+JSON.stringify(cfg.id)+';window.__PROXY='+JSON.stringify(px?location.origin+'/api/proxy?url=':'')+';window.__WGT_BRIDGE_CONFIG='+JSON.stringify(bridgeCfg)+';('+SHIM.toString()+')('+JSON.stringify(map)+','+JSON.stringify(base)+');';
+  s.textContent='window.__APPID='+JSON.stringify(cfg.id)+';window.__WGT_BRIDGE_CONFIG='+JSON.stringify(bridgeCfg)+';('+SHIM.toString()+')('+JSON.stringify(map)+','+JSON.stringify(base)+');';
   doc.head.insertBefore(s,doc.head.firstChild);
   var st=doc.createElement('style');st.textContent='html,body{margin:0;overflow:hidden}';doc.head.appendChild(st);
   tv.srcdoc='<!DOCTYPE html>'+doc.documentElement.outerHTML;
@@ -377,9 +376,7 @@ function load(){
   log('App iniciada: '+cfg.name,'s');
 }
 function esc(s){var d=document.createElement('span');d.textContent=s==null?'':s;return d.innerHTML}
-var px=false;try{px=localStorage.getItem('wgt-px')==='1'}catch(e){}
-$('btnPx').setAttribute('aria-pressed',px);
-$('btnPx').onclick=function(){px=!px;try{localStorage.setItem('wgt-px',px?'1':'0')}catch(e){}this.setAttribute('aria-pressed',px);log('Proxy CORS '+(px?'activado':'desactivado'),'w');load()};
+var px=false;
 function closeWgt(){
   try{var w=tv.contentWindow;if(w&&w.webapis&&w.webapis.avplay)w.webapis.avplay.close()}catch(e){}
   var av=$('avvid');try{av.pause();av.removeAttribute('src');av.load()}catch(e){}
