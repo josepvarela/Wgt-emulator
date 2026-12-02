@@ -50,7 +50,9 @@ En **Opciones** configura:
 
 El puente conserva callbacks de éxito/error, entrega errores HTTP con su código y mensaje, y permite cancelar las suscripciones. Las suscripciones se simulan mediante sondeo periódico porque un backend HTTP REST no implementa por sí mismo el bus Luna.
 
-**Importante:** GitHub Pages solo aloja archivos estáticos. No ejecuta funciones de servidor ni ofrece un proxy CORS. Las peticiones a servicios externos deben permitir CORS desde el navegador. El emulador no crea ni adivina credenciales o permisos: un HTTP 401/403 significa que el backend rechazó la petición. Para acceder desde una página HTTPS a un backend local, el navegador también puede exigir CORS y permisos de acceso a red local.
+**Proxy CORS:** En Opciones puedes configurar un proxy HTTPS para solicitudes HTTP/HTTPS externas que bloqueen CORS. De forma predeterminada se usa `https://corsproxy.io/?url=`; puedes cambiarlo o dejar el campo vacío para desactivarlo. El proxy se aplica a `fetch`, `XMLHttpRequest` y solicitudes HLS/medios externas; las direcciones locales y privadas se mantienen directas. Usa un proxy de confianza: el proveedor puede ver las URL y el contenido que reenvías. El proxy público puede tener límites de uso y no garantiza compatibilidad con todos los servidores, encabezados, rangos o streams.
+
+**Importante:** GitHub Pages solo aloja archivos estáticos. No ejecuta funciones de servidor ni ofrece un proxy CORS propio. El proxy configurado es un servicio externo, no una función de Pages. El emulador no crea ni adivina credenciales o permisos: un HTTP 401/403 significa que el servidor rechazó la petición. Para acceder desde una página HTTPS a un backend local, el navegador también puede exigir CORS y permisos de acceso a red local.
 
 ## Reproducción multimedia
 
