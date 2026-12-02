@@ -229,8 +229,23 @@ var SHIM=function(MAPJ,BASE){
   function mf(u){return PX?pxy(u):(/^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u)}
   function up(u){return /^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u}
   function res(u){try{var a=document.createElement('a');a.href=u;var s=String(u);if(/^(https?:|data:|blob:)/i.test(s))return null;s=s.split('#')[0].split('?')[0];if(s[0]==='/')s=s.slice(1);var parts=(BASE+s).split('/'),o=[];parts.forEach(function(p){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)});return parent.__wgtGet?parent.__wgtGet(o.join('/')):null}catch(e){return null}}
-  var of=window.fetch;window.fetch=function(u,o){var raw=String(u&&u.url||u),b=res(u&&u.url||u);
-    return of.call(window,b||(u instanceof Request?new Request(pxy(u.url),u):pxy(raw)),o).then(function(r){if(!r.ok&&!/^data:|^blob:/.test(raw))rp('warn','HTTP '+r.status+' '+raw.slice(0,140));return r},function(e){rp('error','fetch falló: '+raw.slice(0,140)+' — '+e.message+' (¿CORS o bloqueado?)');throw e})};
+  var of=window.fetch;window.fetch=function(input,init){
+    var raw=String(input&&input.url||input),b=res(input&&input.url||input);
+    if(b)return of.call(window,b,init);
+    var proxyUrl=pxy(raw),canRetry=!!PX&&proxyUrl!==raw,request;
+    try{request=new Request(input,init)}catch(e){return of.call(window,input,init).catch(function(err){rp('error','fetch falló: '+raw.slice(0,140)+' — '+err.message+' (¿CORS o bloqueado?)');throw err})}
+    function report(r){if(!r.ok&&!/^data:|^blob:/.test(raw))rp('warn','HTTP '+r.status+' '+raw.slice(0,140));return r}
+    return of.call(window,request.clone()).then(report,function(e){
+      if(!canRetry){rp('error','fetch falló: '+raw.slice(0,140)+' — '+e.message+' (¿CORS o bloqueado?)');throw e}
+      rp('warn','fetch directo bloqueado; reintentando por proxy: '+raw.slice(0,120));
+      var retry;
+      try{retry=new Request(proxyUrl,request.clone())}catch(err){rp('error','No se pudo preparar el reintento CORS: '+err.message);throw err}
+      return of.call(window,retry).then(report,function(proxyError){
+        rp('error','fetch falló directo y por proxy: '+raw.slice(0,120)+' — '+proxyError.message);
+        throw proxyError
+      })
+    })
+  };
   var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var a=[].slice.call(arguments),x=this,raw=String(u);var b=res(u);if(b)a[1]=b;else a[1]=pxy(raw);
     if(!/^data:|^blob:/.test(raw))x.addEventListener('loadend',function(){if(x.status===0)rp('error','XHR falló: '+raw.slice(0,140)+' (¿CORS o bloqueado?)');else if(x.status>=400)rp('warn','HTTP '+x.status+' '+raw.slice(0,140))});
     return ox.apply(this,a)};
