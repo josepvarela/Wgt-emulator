@@ -145,6 +145,7 @@ input,textarea{background:#10131b;color:var(--tx);border:1px solid var(--line);b
     <div class="shh"><h2 id="shTitle">Opciones</h2><button id="sheetClose">Cerrar</button></div>
     <div class="row"><div>Resolución de la TV<small>Tamaño virtual de la pantalla</small></div><select id="res" aria-label="Resolución"><option value="1920x1080">1920×1080</option><option value="1280x720">1280×720</option><option value="3840x2160">3840×2160</option></select></div>
     <div class="row"><div>Backend webOS / Xuper TV<small>Dirección del servicio que atiende home, detail, resolve, etc.</small></div><div class="field"><input id="backendUrl" type="url" spellcheck="false" placeholder="http://127.0.0.1:8910"></div></div>
+    <div class="row"><div>Proxy CORS<small>Reenvía solicitudes externas bloqueadas por CORS. Puedes dejarlo vacío para desactivarlo.</small></div><div class="field"><input id="corsProxyUrl" type="url" spellcheck="false" placeholder="https://corsproxy.io/?url="></div></div>
     <div class="row"><div>Método del backend<small>GET conserva el formato actual de Xuper TV</small></div><select id="backendMethod"><option value="GET">GET</option><option value="POST">POST</option></select></div>
     <div class="row"><div>Headers HTTP<small>JSON opcional para token o autorización</small></div><div class="field"><textarea id="backendHeaders" spellcheck="false" placeholder='{"Authorization":"Bearer ..."}'></textarea></div></div>
     <div class="row"><div>Tiempo de espera / sondeo<small>Milisegundos; sondeo para suscripciones Luna</small></div><div class="field"><input id="backendTiming" type="text" value="20000,10000" placeholder="20000,10000"></div></div>
@@ -159,10 +160,12 @@ input,textarea{background:#10131b;color:var(--tx);border:1px solid var(--line);b
 var $=function(i){return document.getElementById(i)};
 var tv=$('tv'),box=$('tvbox'),logEl=$('log'),files={},cfg=null,urls=[];
 var bridgeCfg={baseUrl:'http://127.0.0.1:8910',method:'GET',headers:{},timeoutMs:20000,pollMs:10000};
+var corsProxyUrl='https://corsproxy.io/?url=';
+try{var savedProxy=localStorage.getItem('wgt-cors-proxy');if(savedProxy!==null)corsProxyUrl=savedProxy}catch(e){}
 try{var savedBridge=JSON.parse(localStorage.getItem('wgt-bridge')||'null');if(savedBridge&&typeof savedBridge==='object')bridgeCfg=Object.assign(bridgeCfg,savedBridge)}catch(e){}
-function showBridgeCfg(){ $('backendUrl').value=bridgeCfg.baseUrl||'';$('backendMethod').value=bridgeCfg.method==='POST'?'POST':'GET';$('backendHeaders').value=JSON.stringify(bridgeCfg.headers||{},null,2);$('backendTiming').value=(bridgeCfg.timeoutMs||20000)+','+(bridgeCfg.pollMs||10000) }
+function showBridgeCfg(){ $('backendUrl').value=bridgeCfg.baseUrl||'';$('backendMethod').value=bridgeCfg.method==='POST'?'POST':'GET';$('backendHeaders').value=JSON.stringify(bridgeCfg.headers||{},null,2);$('backendTiming').value=(bridgeCfg.timeoutMs||20000)+','+(bridgeCfg.pollMs||10000);$('corsProxyUrl').value=corsProxyUrl }
 showBridgeCfg();
-$('saveBackend').onclick=function(){try{var u=$('backendUrl').value.trim(),h=JSON.parse($('backendHeaders').value||'{}'),t=$('backendTiming').value.split(',').map(Number);if(u&&!/^https?:\/\//i.test(u))throw new Error('La URL debe comenzar por http:// o https://');if(!h||typeof h!=='object'||Array.isArray(h))throw new Error('Headers debe ser un objeto JSON');if(Object.keys(h).some(function(k){return /^(host|content-length|cookie|origin|referer)$/i.test(k)}))throw new Error('No se permite configurar headers controlados por el navegador');bridgeCfg={baseUrl:u.replace(/\/+$/,''),method:$('backendMethod').value,headers:h,timeoutMs:Math.max(1000,Math.min(120000,t[0]||20000)),pollMs:Math.max(2000,Math.min(120000,t[1]||10000))};localStorage.setItem('wgt-bridge',JSON.stringify(bridgeCfg));if(cfg)load();log('Backend guardado: '+(bridgeCfg.baseUrl||'(sin URL)')+' · '+bridgeCfg.method,'s');status('Configuración del backend guardada')}catch(e){status('Configuración no válida: '+e.message,true)}};
+$('saveBackend').onclick=function(){try{var u=$('backendUrl').value.trim(),h=JSON.parse($('backendHeaders').value||'{}'),t=$('backendTiming').value.split(',').map(Number);if(u&&!/^https?:\/\//i.test(u))throw new Error('La URL debe comenzar por http:// o https://');if(!h||typeof h!=='object'||Array.isArray(h))throw new Error('Headers debe ser un objeto JSON');if(Object.keys(h).some(function(k){return /^(host|content-length|cookie|origin|referer)$/i.test(k)}))throw new Error('No se permite configurar headers controlados por el navegador');var cp=$('corsProxyUrl').value.trim();if(cp&&!/^https:\/\//i.test(cp))throw new Error('El proxy CORS debe usar HTTPS');if(cp&&!/(\?|=)$/.test(cp))throw new Error('La URL del proxy debe terminar en ?url= o =');corsProxyUrl=cp;localStorage.setItem('wgt-cors-proxy',corsProxyUrl);bridgeCfg={baseUrl:u.replace(/\/+$/,''),method:$('backendMethod').value,headers:h,timeoutMs:Math.max(1000,Math.min(120000,t[0]||20000)),pollMs:Math.max(2000,Math.min(120000,t[1]||10000))};localStorage.setItem('wgt-bridge',JSON.stringify(bridgeCfg));if(cfg)load();log('Backend guardado: '+(bridgeCfg.baseUrl||'(sin URL)')+' · '+bridgeCfg.method,'s');status('Configuración del backend guardada')}catch(e){status('Configuración no válida: '+e.message,true)}};
 var KEYS=[['Rojo',403,'r'],['Verde',404,'g'],['Amarillo',405,'y'],['Azul',406,'b'],['▲',38],['Info',457],['◀',37],['OK',13],['▶',39],['Atrás',10009],['▼',40],['Salir',10182],['⏪',412],['Play',415],['⏩',417],['Pausa',19],['Stop',413],['⏯',10252],['Vol+',447],['Silencio',449],['CH+',427],['Vol−',448],['CH−',428],['1',49],['2',50],['3',51],['4',52],['5',53],['6',54],['7',55],['8',56],['9',57],['0',48]];
 var rem=$('remote');
 KEYS.forEach(function(k){var b=document.createElement('button');b.textContent=k[0];if(k[2])b.className=k[2];b.addEventListener('mousedown',function(e){e.preventDefault()});b.onclick=function(){sendKey(k[1])};rem.appendChild(b)});
@@ -220,9 +223,9 @@ function fixHtml(html,base){
   return doc;
 }
 var SHIM=function(MAPJ,BASE){
-  var M=MAPJ,PX='';
+  var M=MAPJ,PX=String(window.__WGT_CORS_PROXY||'');
   function isLocalHost(h){h=String(h||'').toLowerCase().replace(/^\[|\]$/g,'');if(h==='localhost'||h==='::1'||h.endsWith('.localhost')||h.endsWith('.local'))return true;if(/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)){var p=h.split('.').map(Number);return p[0]===0||p[0]===10||p[0]===127||(p[0]===169&&p[1]===254)||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)}return false}
-  function pxy(u){try{if(!PX)return u;var a=new URL(u,location.href);if(isLocalHost(a.hostname))return u;if(/^https?:$/.test(a.protocol)&&a.origin!==window.origin)return PX+encodeURIComponent(a.href)}catch(e){}return u}
+  function pxy(u){try{if(!PX||String(u).indexOf(PX)===0)return u;var a=new URL(u,location.href);if(isLocalHost(a.hostname))return u;if(/^https?:$/.test(a.protocol)&&a.origin!==window.origin)return PX+encodeURIComponent(a.href)}catch(e){}return u}
   function mf(u){return PX?pxy(u):(/^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u)}
   function up(u){return /^http:/i.test(u)&&parent.location.protocol==='https:'?u.replace(/^http:/i,'https:'):u}
   function res(u){try{var a=document.createElement('a');a.href=u;var s=String(u);if(/^(https?:|data:|blob:)/i.test(s))return null;s=s.split('#')[0].split('?')[0];if(s[0]==='/')s=s.slice(1);var parts=(BASE+s).split('/'),o=[];parts.forEach(function(p){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)});return parent.__wgtGet?parent.__wgtGet(o.join('/')):null}catch(e){return null}}
@@ -367,7 +370,7 @@ function load(){
   var map={};
   var base=entry.indexOf('/')>=0?entry.slice(0,entry.lastIndexOf('/')+1):'';
   var s=doc.createElement('script');
-  s.textContent='window.__APPID='+JSON.stringify(cfg.id)+';window.__WGT_BRIDGE_CONFIG='+JSON.stringify(bridgeCfg)+';('+SHIM.toString()+')('+JSON.stringify(map)+','+JSON.stringify(base)+');';
+  s.textContent='window.__APPID='+JSON.stringify(cfg.id)+';window.__WGT_BRIDGE_CONFIG='+JSON.stringify(bridgeCfg)+';window.__WGT_CORS_PROXY='+JSON.stringify(corsProxyUrl)+';('+SHIM.toString()+')('+JSON.stringify(map)+','+JSON.stringify(base)+');';
   doc.head.insertBefore(s,doc.head.firstChild);
   var st=doc.createElement('style');st.textContent='html,body{margin:0;overflow:hidden}';doc.head.appendChild(st);
   tv.srcdoc='<!DOCTYPE html>'+doc.documentElement.outerHTML;
