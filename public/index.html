@@ -160,7 +160,7 @@ input,textarea{background:#10131b;color:var(--tx);border:1px solid var(--line);b
 var $=function(i){return document.getElementById(i)};
 var tv=$('tv'),box=$('tvbox'),logEl=$('log'),files={},cfg=null,urls=[];
 var bridgeCfg={baseUrl:'http://127.0.0.1:8910',method:'GET',headers:{},timeoutMs:20000,pollMs:10000};
-var corsProxyUrl='https://corsproxy.io/?url=';
+var corsProxyUrl=(/\.vercel\.app$/i.test(location.hostname)||/^https:/.test(location.protocol)&&location.hostname.indexOf('github.io')<0&&location.hostname!=='localhost'&&location.hostname!=='')?location.origin+'/api/proxy?url=':'https://corsproxy.io/?url=';
 try{var savedProxy=localStorage.getItem('wgt-cors-proxy');if(savedProxy!==null)corsProxyUrl=savedProxy}catch(e){}
 try{var savedBridge=JSON.parse(localStorage.getItem('wgt-bridge')||'null');if(savedBridge&&typeof savedBridge==='object')bridgeCfg=Object.assign(bridgeCfg,savedBridge)}catch(e){}
 function showBridgeCfg(){ $('backendUrl').value=bridgeCfg.baseUrl||'';$('backendMethod').value=bridgeCfg.method==='POST'?'POST':'GET';$('backendHeaders').value=JSON.stringify(bridgeCfg.headers||{},null,2);$('backendTiming').value=(bridgeCfg.timeoutMs||20000)+','+(bridgeCfg.pollMs||10000);$('corsProxyUrl').value=corsProxyUrl }
